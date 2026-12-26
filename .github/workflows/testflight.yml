@@ -3,8 +3,6 @@ name: TestFlight
 # Runs only when someone starts it by hand. Do not add push or schedule triggers.
 on:
   workflow_dispatch:
-  push: # temporary, for the first build only
-    branches: [claude/sweet-edison-240ycr]
 
 permissions:
   contents: read
