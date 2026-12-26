@@ -1,0 +1,86 @@
+import Foundation
+
+/// One exported day as rows and cells. The PDF and the Excel file are both drawn from this.
+struct ExportTable {
+    enum Fill: String, CaseIterable {
+        case none = "FFFFFF", header = "1F2430", customers = "FFE08A", office = "EEF0F3"
+        case pause = "FFC2CC", task = "BFE0FF", tint = "E6EFE9", dayHeader = "12372A"
+    }
+
+    struct Cell {
+        var text: String
+        var fill: Fill = .none
+        var bold = false
+    }
+
+    var title: String
+    var sheetName: String
+    /// Relative column widths.
+    var widths: [Double]
+    var header: [Cell]
+    var rows: [[Cell]]
+    var notes: [String]
+    var layout: ExportLayout
+}
+
+enum ExportLayout: String, CaseIterable, Identifiable {
+    case daySheet, halfHourGrid
+
+    var id: String { rawValue }
+    var title: String { self == .daySheet ? "Day sheet" : "Half-hour grid" }
+
+    func table(_ plan: DayPlan, title: String, sheetName: String) -> ExportTable {
+        self == .daySheet
+            ? Self.daySheet(plan, title: title, sheetName: sheetName)
+            : Self.grid(plan, title: title, sheetName: sheetName)
+    }
+
+    private static func daySheet(_ plan: DayPlan, title: String, sheetName: String) -> ExportTable {
+        func times(_ spans: [TimeSpan]) -> String { spans.map(\.text).joined(separator: "\n") }
+        return ExportTable(
+            title: title, sheetName: sheetName, widths: [17, 22, 18, 16, 27],
+            header: ["Name", "Task", "Customers", "Break", "Back office"].map { .init(text: $0, fill: .dayHeader, bold: true) },
+            rows: plan.people.map { person in
+                [
+                    .init(text: "\(person.name)\n\(person.hours.text)", bold: true),
+                    .init(text: person.tasks.map { "\($0.title) \(clock($0.span.start))" }.joined(separator: "\n")),
+                    .init(text: times(person.spans(.customers)), fill: .tint, bold: true),
+                    .init(text: times(person.spans(.breakTime)), bold: true),
+                    .init(text: times(person.spans(.backOffice))),
+                ]
+            },
+            notes: plan.problems, layout: .daySheet)
+    }
+
+    private static func grid(_ plan: DayPlan, title: String, sheetName: String) -> ExportTable {
+        let first = (plan.people.map(\.hours.start).min() ?? 0) / 30 * 30
+        let last = plan.people.map(\.hours.end).max() ?? 0
+        let rows = stride(from: first, to: last, by: 30).map { start -> [ExportTable.Cell] in
+            [.init(text: clock(start))] + plan.people.map { person in
+                let inside = person.blocks.filter { $0.span.start < start + 30 && $0.span.end > start }
+                guard let main = inside.first(where: { $0.activity == .breakTime })
+                    ?? inside.first(where: { $0.activity == .task }) ?? inside.first else { return .init(text: "") }
+                // A half hour can hold two things when something starts at quarter past.
+                let text = inside.count == 1 ? main.title : inside.map {
+                    $0.span.start > start ? "\($0.title) \(clock($0.span.start))" : $0.title
+                }.joined(separator: "\n")
+                return .init(text: text, fill: fill(main.activity),
+                             bold: main.activity == .breakTime || main.activity == .task)
+            }
+        }
+        return ExportTable(
+            title: title, sheetName: sheetName, widths: [8] + plan.people.map { _ in 16 },
+            header: [.init(text: "Time", fill: .header, bold: true)]
+                + plan.people.map { .init(text: "\($0.name)\n\($0.hours.text)", fill: .header, bold: true) },
+            rows: rows, notes: plan.problems, layout: .halfHourGrid)
+    }
+
+    private static func fill(_ activity: Activity) -> ExportTable.Fill {
+        switch activity {
+        case .customers: return .customers
+        case .backOffice: return .office
+        case .breakTime: return .pause
+        case .task: return .task
+        }
+    }
+}
