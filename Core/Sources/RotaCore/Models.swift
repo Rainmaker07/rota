@@ -103,7 +103,7 @@ struct Settings: Codable, Hashable {
         DailyTask(name: tr("Cash up"), shifts: ["late"], start: 19 * 60, minutes: 30),
         DailyTask(name: tr("Lock up"), shifts: ["late"], start: 19 * 60 + 30, minutes: 30),
     ]
-    var customerTimes = [StaffedTime(span: TimeSpan(start: 9 * 60, end: 19 * 60), people: 2)]
+    var customerTimes = [StaffedTime(span: TimeSpan(start: 9 * 60, end: 19 * 60), people: 1)]
     var backOfficeTimes: [StaffedTime] = []
     var breakMinutes = 30
     /// The most people on a break or in the back office at once. See `Planner`.
@@ -112,6 +112,8 @@ struct Settings: Codable, Hashable {
     var backOfficeWeek: Int?
     /// People whose weekly back office time differs from everyone else's.
     var backOfficeWeekByPerson: [UUID: Int] = [:]
+    /// Back office time never begins before this, in minutes from midnight.
+    var backOfficeFrom = 11 * 60
     /// Shifts shorter than this get no break.
     var breakFromShiftMinutes = 4 * 60
 
@@ -157,6 +159,7 @@ extension Settings {
         breakFromShiftMinutes = try values.decode(Int.self, forKey: .breakFromShiftMinutes)
         backOfficeWeek = try values.decodeIfPresent(Int.self, forKey: .backOfficeWeek)
         backOfficeWeekByPerson = try values.decodeIfPresent([UUID: Int].self, forKey: .backOfficeWeekByPerson) ?? [:]
+        backOfficeFrom = try values.decodeIfPresent(Int.self, forKey: .backOfficeFrom) ?? 11 * 60
     }
 }
 
@@ -174,6 +177,8 @@ struct WeekRota: Codable, Hashable {
 
 enum Activity: String, Codable, CaseIterable, Hashable {
     case customers, backOffice, breakTime, task
+    /// Time left over for someone whose back office time is a set amount.
+    case flexible
 
     var title: String {
         switch self {
@@ -181,6 +186,7 @@ enum Activity: String, Codable, CaseIterable, Hashable {
         case .backOffice: return tr("Back office")
         case .breakTime: return tr("Break")
         case .task: return tr("Task")
+        case .flexible: return tr("Flexible")
         }
     }
 }

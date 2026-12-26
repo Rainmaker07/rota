@@ -37,9 +37,11 @@ enum ExportLayout: String, CaseIterable, Identifiable {
 
     private static func daySheet(_ plan: DayPlan, title: String, sheetName: String) -> ExportTable {
         func times(_ spans: [TimeSpan]) -> String { spans.map(\.text).joined(separator: "\n") }
+        let hasFlexible = plan.people.contains { !$0.spans(.flexible).isEmpty }
+        let titles = [tr("Name"), tr("Task"), tr("Customers"), tr("Break"), tr("Back office")] + (hasFlexible ? [tr("Flexible")] : [])
         return ExportTable(
-            title: title, sheetName: sheetName, widths: [17, 22, 18, 16, 27],
-            header: ["Name", "Task", "Customers", "Break", "Back office"].map { .init(text: tr($0), fill: .dayHeader, bold: true) },
+            title: title, sheetName: sheetName, widths: hasFlexible ? [16, 22, 16, 14, 16, 16] : [17, 22, 18, 16, 27],
+            header: titles.map { .init(text: $0, fill: .dayHeader, bold: true) },
             rows: plan.people.map { person in
                 [
                     .init(text: "\(person.name)\n\(person.hours.text)", bold: true),
@@ -47,7 +49,7 @@ enum ExportLayout: String, CaseIterable, Identifiable {
                     .init(text: times(person.spans(.customers)), fill: .tint, bold: true),
                     .init(text: times(person.spans(.breakTime)), bold: true),
                     .init(text: times(person.spans(.backOffice))),
-                ]
+                ] + (hasFlexible ? [.init(text: times(person.spans(.flexible)))] : [])
             },
             notes: plan.problems.map(\.text), layout: .daySheet)
     }
@@ -88,6 +90,7 @@ enum ExportLayout: String, CaseIterable, Identifiable {
         case .backOffice: return .office
         case .breakTime: return .pause
         case .task: return .task
+        case .flexible: return .none
         }
     }
 }

@@ -19,26 +19,39 @@ struct SeededRandom: RandomNumberGenerator {
 /// Changes that make the week fairer are kept. `history` holds earlier weeks, so
 /// someone who had the worse breaks last week is favoured this week.
 ///
-/// People with a set weekly amount of back office time get that amount, and serve customers
-/// for the rest of the customer times. Breaks and their back office time overlap as little
-/// as possible.
+/// Customer time comes in turns of one hour, and nobody has two turns in a row.
+/// People with a set weekly amount of back office time get that amount; what is left of
+/// their day is flexible. Breaks and their back office time overlap as little as possible.
+/// Back office time never begins before a set time, and goes where most people are left at work.
 struct Planner {
     let settings: Settings
     let people: [Person]
     let rota: WeekRota
     let history: [DayPlan]
 
+    /// Works out several plans side by side and keeps the best, so that no plan depends on luck.
     static func plan(settings: Settings, people: [Person], rota: WeekRota,
-                     history: [DayPlan] = [], seed: UInt64 = .random(in: 0 ... .max),
-                     rounds: Int = 250_000) -> WeekPlan {
+                     history: [DayPlan] = [], seed: UInt64 = .random(in: 1...UInt64.max),
+                     rounds: Int = 220_000, attempts: Int = 4) -> WeekPlan {
         let planner = Planner(settings: settings, people: people, rota: rota, history: history)
-        var random = SeededRandom(seed: seed)
-        return planner.run(rounds: rounds, random: &random)
+        let lock = NSLock()
+        var results: [(cost: Double, attempt: Int, plan: WeekPlan)] = []
+        DispatchQueue.concurrentPerform(iterations: attempts) { attempt in
+            var random = SeededRandom(seed: seed &+ UInt64(attempt) &* 0xD1B5_4A32_D192_ED03)
+            let (plan, cost) = planner.run(rounds: rounds, random: &random)
+            lock.lock()
+            results.append((cost, attempt, plan))
+            lock.unlock()
+        }
+        return results.min { ($0.cost, $0.attempt) < ($1.cost, $1.attempt) }!.plan
     }
 
     // MARK: Working state
 
     private static let away: UInt8 = 0, free: UInt8 = 1, customers: UInt8 = 2, pause: UInt8 = 3, task: UInt8 = 4
+    /// Back office time of someone with a set amount. For everyone else it is simply `free`.
+    private static let office: UInt8 = 5
+    private static let turnSlots = 60 / slotMinutes
 
     private struct Worker {
         var person: Person
@@ -57,10 +70,17 @@ struct Planner {
         }
     }
 
+    /// One hour with customers. Shorter only where customer times don't divide into whole hours.
+    private struct Turn {
+        var slots: Range<Int>
+        var people: Int
+        var servers: [Int] = []
+    }
+
     private struct Day {
         var index: Int
         var workers: [Worker]
-        var need: [Int]
+        var turns: [Turn]
         var officeNeed: [Int]
         /// The worker for each of `settings.tasks`.
         var taskWorker: [Int?]
@@ -70,7 +90,6 @@ struct Planner {
 
     /// Per-person sums that fairness is judged on.
     private struct Tally {
-        /// `worked` leaves out back office time for people who have a set amount of it.
         var worked = 0.0, customers = 0.0, office = 0.0, breaks = 0.0, middle = 0.0, offset = 0.0
         var tasks: [Double]
         /// Tasks this person would have done if every eligible colleague took an equal share.
@@ -89,9 +108,27 @@ struct Planner {
         return result
     }
 
+    private func turns() -> [Turn] {
+        settings.customerTimes.flatMap { time -> [Turn] in
+            let all = slotRange(time.span)
+            return stride(from: all.lowerBound, to: all.upperBound, by: Self.turnSlots).map {
+                Turn(slots: $0..<min(all.upperBound, $0 + Self.turnSlots), people: time.people)
+            }
+        }
+    }
+
+    /// The first slot that back office time can use.
+    private var officeFrom: Int { (settings.backOfficeFrom + slotMinutes - 1) / slotMinutes }
+
+    /// Someone without a set amount does back office whenever they have nothing else on.
+    private func isOffice(_ worker: Worker, _ slot: Int) -> Bool {
+        worker.slotState[slot] == Self.office
+            || (!worker.limitsOffice && worker.slotState[slot] == Self.free && slot >= officeFrom)
+    }
+
     // MARK: Run
 
-    private func run<R: RandomNumberGenerator>(rounds: Int, random: inout R) -> WeekPlan {
+    private func run<R: RandomNumberGenerator>(rounds: Int, random: inout R) -> (WeekPlan, Double) {
         var days = rota.days.keys.sorted()
             .filter { settings.openDays.contains($0) }
             .map { startingDay($0, &random) }
@@ -108,26 +145,40 @@ struct Planner {
         if !days.isEmpty {
             for round in 0..<rounds {
                 let heat = 40 * pow(0.005, Double(round) / Double(rounds))
-                let d = Int.random(in: 0..<days.count, using: &random)
-                var changed = days[d]
-                guard change(&changed, &random) else { continue }
-                let oldTally = tallies[d]
-                let newDayCost = dayCost(changed)
-                tallies[d] = tally(changed, ids)
-                let newDaySum = daySum - dayCosts[d] + newDayCost
+                // Most steps change one day. Some move back office time from one day to another.
+                var changed: [(d: Int, day: Day, cost: Double)] = []
+                if settings.limitsBackOffice, days.count > 1, round % 6 == 0 {
+                    for (d, day) in moveOfficeBetweenDays(days, &random) { changed.append((d, day, 0)) }
+                    if changed.isEmpty { continue }
+                } else {
+                    let d = Int.random(in: 0..<days.count, using: &random)
+                    var day = days[d]
+                    guard change(&day, &random) else { continue }
+                    changed.append((d, day, 0))
+                }
+                var newDaySum = daySum
+                let oldTallies = changed.map { tallies[$0.d] }
+                for index in changed.indices {
+                    let d = changed[index].d
+                    changed[index].cost = dayCost(changed[index].day)
+                    newDaySum += changed[index].cost - dayCosts[d]
+                    tallies[d] = tally(changed[index].day, ids)
+                }
                 let total = newDaySum + fairness(base, tallies)
                 if total <= cost || Double.random(in: 0..<1, using: &random) < exp((cost - total) / heat) {
-                    days[d] = changed
-                    dayCosts[d] = newDayCost
+                    for item in changed {
+                        days[item.d] = item.day
+                        dayCosts[item.d] = item.cost
+                    }
                     daySum = newDaySum
                     cost = total
                     if cost < bestCost - 1e-9 { best = days; bestCost = cost }
                 } else {
-                    tallies[d] = oldTally
+                    for (item, old) in zip(changed, oldTallies) { tallies[item.d] = old }
                 }
             }
         }
-        return WeekPlan(days: best.map(finished), rota: rota, settings: settings)
+        return (WeekPlan(days: best.map(finished), rota: rota, settings: settings), bestCost)
     }
 
     private func startingDay<R: RandomNumberGenerator>(_ index: Int, _ random: inout R) -> Day {
@@ -145,8 +196,8 @@ struct Planner {
                                   slotState: state, breakStart: nil, breakLength: length,
                                   limitsOffice: settings.backOfficeWeek(person.id) != nil))
         }
-        var day = Day(index: index, workers: workers, need: needs(settings.customerTimes),
-                      officeNeed: needs(settings.backOfficeTimes),
+        var day = Day(index: index, workers: workers, turns: turns(),
+                      officeNeed: needs(settings.backOfficeTimes).enumerated().map { $0.offset < officeFrom ? 0 : $0.element },
                       taskWorker: Array(repeating: nil, count: settings.tasks.count),
                       taskSlots: Array(repeating: 0..<0, count: settings.tasks.count))
 
@@ -173,18 +224,8 @@ struct Planner {
             day.workers[w].breakStart = start
         }
         for t in settings.tasks.indices where settings.tasks[t].start == nil { place(t) }
-        for w in workers.indices {
-            for slot in workers[w].slots where day.workers[w].slotState[slot] == Self.free {
-                day.workers[w].slotState[slot] = idle(day, w, slot)
-            }
-        }
-        for slot in 0..<slotsPerDay { fill(&day, slot, &random) }
+        fillTurns(&day, &random)
         return day
-    }
-
-    /// What someone does when nothing else is planned: customers, if their back office time is set.
-    private func idle(_ day: Day, _ w: Int, _ slot: Int) -> UInt8 {
-        day.workers[w].limitsOffice && day.need[slot] > 0 ? Self.customers : Self.free
     }
 
     private func breakScore(_ day: Day, _ w: Int, _ start: Int) -> Int {
@@ -202,7 +243,14 @@ struct Planner {
     }
 
     /// Break starts that avoid tasks and leave some work on either side.
+    /// Break times within an hour of the shift's middle, or any that fit if there are none.
     private func breakOptions(_ day: Day, _ w: Int) -> [Int] {
+        let all = allBreakOptions(day, w)
+        let near = all.filter { abs(day.workers[w].doubledOffset($0)) <= 2 * 60 / slotMinutes }
+        return near.isEmpty ? all : near
+    }
+
+    private func allBreakOptions(_ day: Day, _ w: Int) -> [Int] {
         let worker = day.workers[w]
         let length = worker.breakLength
         let margin = max(1, worker.slots.count / 5)
@@ -214,94 +262,171 @@ struct Planner {
         }
     }
 
-    /// Adds free people to customers until the slot has enough.
-    private func fill<R: RandomNumberGenerator>(_ day: inout Day, _ slot: Int, _ random: inout R) {
-        var missing = day.need[slot] - day.workers.filter { $0.slotState[slot] == Self.customers }.count
-        while missing > 0 {
-            let able = day.workers.indices.filter { day.workers[$0].slotState[slot] == Self.free }
-            guard !able.isEmpty else { return }
-            // Prefer someone already with customers just before or after.
-            let near = able.filter { w in
-                (slot > 0 && day.workers[w].slotState[slot - 1] == Self.customers)
-                    || (slot + 1 < slotsPerDay && day.workers[w].slotState[slot + 1] == Self.customers)
+    /// Whether someone is there and free for a turn, without another turn just before or after it.
+    private func canServe(_ day: Day, _ w: Int, _ t: Int) -> Bool {
+        let slots = day.turns[t].slots
+        return slots.allSatisfy { day.workers[w].slotState[$0] == Self.free }
+            && !day.turns.contains {
+                $0.servers.contains(w) && $0.slots.lowerBound <= slots.upperBound && $0.slots.upperBound >= slots.lowerBound
             }
-            let w = (near.isEmpty ? able : near).randomElement(using: &random)!
-            day.workers[w].slotState[slot] = Self.customers
-            missing -= 1
+    }
+
+    private func serve(_ day: inout Day, _ w: Int, _ t: Int) {
+        for slot in day.turns[t].slots { day.workers[w].slotState[slot] = Self.customers }
+        day.turns[t].servers.append(w)
+    }
+
+    private func stopServing(_ day: inout Day, _ w: Int, _ t: Int) {
+        for slot in day.turns[t].slots { day.workers[w].slotState[slot] = Self.free }
+        day.turns[t].servers.removeAll { $0 == w }
+    }
+
+    /// Takes someone off any turn that touches these slots.
+    private func release<S: Sequence>(_ day: inout Day, _ w: Int, _ slots: S) where S.Element == Int {
+        for slot in slots where day.workers[w].slotState[slot] == Self.customers {
+            for t in day.turns.indices where day.turns[t].slots.contains(slot) && day.turns[t].servers.contains(w) {
+                stopServing(&day, w, t)
+            }
+        }
+    }
+
+    /// Finds people for turns that are short of them, as far as anyone can take one.
+    private func fillTurns<R: RandomNumberGenerator>(_ day: inout Day, _ random: inout R) {
+        for t in day.turns.indices {
+            while day.turns[t].servers.count < day.turns[t].people {
+                let able = day.workers.indices.filter { canServe(day, $0, t) }
+                guard let w = able.randomElement(using: &random) else { break }
+                serve(&day, w, t)
+            }
         }
     }
 
     // MARK: Small changes
 
     private func change<R: RandomNumberGenerator>(_ day: inout Day, _ random: inout R) -> Bool {
-        if settings.limitsBackOffice, Int.random(in: 0..<5, using: &random) < 3 { return changeOffice(&day, &random) }
+        if settings.limitsBackOffice, Int.random(in: 0..<2, using: &random) == 0 { return changeOffice(&day, &random) }
+        let done: Bool
         switch Int.random(in: 0..<20, using: &random) {
-        case 0..<14: return handOver(&day, &random)
-        case 14..<17: return moveBreak(&day, &random)
-        case 17: return swapBreaks(&day, &random)
-        default: return moveTask(&day, &random)
+        case 0..<14: done = handOver(&day, &random)
+        case 14..<17: done = moveBreak(&day, &random)
+        case 17: done = swapBreaks(&day, &random)
+        default: done = moveTask(&day, &random)
         }
+        if done { fillTurns(&day, &random) }
+        return done
     }
 
-    /// Adds, removes or moves a stretch of someone's back office time.
+    /// Adds, removes or moves a stretch of someone's set back office time.
     private func changeOffice<R: RandomNumberGenerator>(_ day: inout Day, _ random: inout R) -> Bool {
         guard let w = day.workers.indices.filter({ day.workers[$0].limitsOffice }).randomElement(using: &random)
         else { return false }
         let length = Bool.random(using: &random) ? 2 : Int.random(in: 1...8, using: &random)
-        func set(_ from: UInt8, _ to: UInt8, _ limit: Int) -> Int {
-            let slots = day.workers[w].slots.filter { day.workers[w].slotState[$0] == from && day.need[$0] > 0 }
-            guard let start = slots.randomElement(using: &random) else { return 0 }
-            var count = 0
-            for slot in start..<min(slotsPerDay, start + limit)
-            where day.workers[w].slotState[slot] == from && day.need[slot] > 0 {
-                day.workers[w].slotState[slot] = to
-                count += 1
-            }
-            return count
-        }
         switch Int.random(in: 0..<4, using: &random) {
-        case 0: return set(Self.customers, Self.free, length) > 0
-        case 1: return set(Self.free, Self.customers, length) > 0
+        case 0: return repaint(&day, w, Self.free, Self.office, length, &random) > 0
+        case 1: return repaint(&day, w, Self.office, Self.free, length, &random) > 0
+        case 2:
+            let moved = liftOffice(&day, w, &random)
+            return moved > 0 && repaint(&day, w, Self.free, Self.office, moved, &random) == moved
         default:
-            let removed = set(Self.free, Self.customers, length)
-            return removed > 0 && set(Self.customers, Self.free, removed) > 0
+            let removed = repaint(&day, w, Self.office, Self.free, length, &random)
+            return removed > 0 && repaint(&day, w, Self.free, Self.office, removed, &random) > 0
         }
     }
 
-    /// Passes a stretch of customer time from one person to another.
+    /// Takes away one whole stretch of back office time and returns its length.
+    private func liftOffice<R: RandomNumberGenerator>(_ day: inout Day, _ w: Int, _ random: inout R) -> Int {
+        let states = day.workers[w].slotState
+        guard var start = states.indices.filter({ states[$0] == Self.office }).randomElement(using: &random)
+        else { return 0 }
+        while start > 0, states[start - 1] == Self.office { start -= 1 }
+        var end = start
+        while end < states.count, states[end] == Self.office {
+            day.workers[w].slotState[end] = Self.free
+            end += 1
+        }
+        return end - start
+    }
+
+    /// Moves a stretch of someone's back office time to another day they work.
+    private func moveOfficeBetweenDays<R: RandomNumberGenerator>(_ days: [Day], _ random: inout R) -> [(Int, Day)] {
+        let from = Int.random(in: 0..<days.count, using: &random)
+        let to = Int.random(in: 0..<days.count, using: &random)
+        guard from != to, let w = days[from].workers.indices.randomElement(using: &random),
+              let there = days[to].workers.firstIndex(where: { $0.person.id == days[from].workers[w].person.id })
+        else { return [] }
+        var old = days[from], new = days[to]
+        let moved = liftOffice(&old, w, &random)
+        guard moved > 0, repaint(&new, there, Self.free, Self.office, moved, &random) == moved else { return [] }
+        return [(from, old), (to, new)]
+    }
+
+    /// Turns up to `limit` slots in a row from one state into another, from a random place.
+    private func repaint<R: RandomNumberGenerator>(_ day: inout Day, _ w: Int, _ from: UInt8, _ to: UInt8,
+                                                   _ limit: Int, _ random: inout R) -> Int {
+        let worker = day.workers[w]
+        let first = to == Self.office ? officeFrom : 0
+        guard let start = worker.slots.filter({ $0 >= first && worker.slotState[$0] == from }).randomElement(using: &random)
+        else { return 0 }
+        var slot = start
+        while slot < min(worker.slots.upperBound, start + limit), worker.slotState[slot] == from {
+            day.workers[w].slotState[slot] = to
+            slot += 1
+        }
+        return slot - start
+    }
+
+    /// Gives someone's turn with customers to a colleague, or swaps two turns.
     private func handOver<R: RandomNumberGenerator>(_ day: inout Day, _ random: inout R) -> Bool {
-        guard day.workers.count > 1 else { return false }
-        let from = Int.random(in: 0..<day.workers.count, using: &random)
-        var to = Int.random(in: 0..<(day.workers.count - 1), using: &random)
-        if to >= from { to += 1 }
-        var start = Int.random(in: day.workers[from].slots, using: &random)
-        var length = Int.random(in: 1...12, using: &random)
-        // Mostly move whole half hours.
-        if Int.random(in: 0..<5, using: &random) > 0 {
-            start -= start % 2
-            length += length % 2
+        guard let t = day.turns.indices.randomElement(using: &random), !day.workers.isEmpty else { return false }
+        let to = Int.random(in: 0..<day.workers.count, using: &random)
+        guard !day.turns[t].servers.contains(to) else { return false }
+        let from = day.turns[t].servers.randomElement(using: &random)
+        if let from { stopServing(&day, from, t) }
+        // Clear the way: move the colleague's back office time, and drop turns next to this one.
+        let slots = day.turns[t].slots
+        var office = 0
+        for slot in slots where day.workers[to].slotState[slot] == Self.office {
+            day.workers[to].slotState[slot] = Self.free
+            office += 1
         }
-        var moved = false
-        for slot in start..<min(slotsPerDay, start + length)
-        where day.workers[from].slotState[slot] == Self.customers && day.workers[to].slotState[slot] == Self.free {
-            day.workers[from].slotState[slot] = Self.free
-            day.workers[to].slotState[slot] = Self.customers
-            moved = true
+        var given: [Int] = []
+        for other in day.turns.indices where day.turns[other].servers.contains(to)
+            && day.turns[other].slots.lowerBound <= slots.upperBound && day.turns[other].slots.upperBound >= slots.lowerBound {
+            stopServing(&day, to, other)
+            given.append(other)
         }
-        return moved
+        guard canServe(day, to, t) else { return false }
+        serve(&day, to, t)
+        if let from {
+            if given.isEmpty, Bool.random(using: &random) {
+                // Swap for another of the colleague's turns.
+                let theirs = day.turns.indices.filter { $0 != t && day.turns[$0].servers.contains(to) }
+                if let back = theirs.randomElement(using: &random) {
+                    stopServing(&day, to, back)
+                    given = [back]
+                }
+            }
+            for turn in given where canServe(day, from, turn) { serve(&day, from, turn) }
+        }
+        var left = office
+        while left > 0 {
+            let moved = repaint(&day, to, Self.free, Self.office, left, &random)
+            guard moved > 0 else { break }
+            left -= moved
+        }
+        return true
     }
 
     private func place<R: RandomNumberGenerator>(_ day: inout Day, breakOf w: Int, at start: Int, _ random: inout R) {
         let length = day.workers[w].breakLength
+        let office = (start..<(start + length)).filter { day.workers[w].slotState[$0] == Self.office }.count
+        release(&day, w, start..<(start + length))
         if let old = day.workers[w].breakStart {
-            for slot in old..<(old + length) { day.workers[w].slotState[slot] = idle(day, w, slot) }
+            for slot in old..<(old + length) { day.workers[w].slotState[slot] = Self.free }
         }
         for slot in start..<(start + length) { day.workers[w].slotState[slot] = Self.pause }
-        if let old = day.workers[w].breakStart {
-            for slot in old..<(old + length) { fill(&day, slot, &random) }
-        }
         day.workers[w].breakStart = start
-        for slot in start..<(start + length) { fill(&day, slot, &random) }
+        if office > 0 { _ = repaint(&day, w, Self.free, Self.office, office, &random) }
     }
 
     private func moveBreak<R: RandomNumberGenerator>(_ day: inout Day, _ random: inout R) -> Bool {
@@ -332,25 +457,20 @@ struct Planner {
         let able = day.workers.indices.filter { settings.tasks[t].suits(day.workers[$0].kind) }
         guard let to = able.randomElement(using: &random), to != day.taskWorker[t] || settings.tasks[t].start == nil else { return false }
         let from = day.taskWorker[t]
-        var touched = Set(day.taskSlots[t])
         clear(&day, t)
         // Half of the time, hand one of the other person's tasks back in exchange.
         let theirs = settings.tasks.indices.filter { day.taskWorker[$0] == to }
         if let from, from != to, let back = theirs.randomElement(using: &random), Bool.random(using: &random) {
-            touched.formUnion(day.taskSlots[back])
             clear(&day, back)
             guard give(&day, back, to: from, &random) else { return false }
         }
         guard give(&day, t, to: to, &random) else { return false }
-        touched.formUnion(day.taskSlots[t])
-        for item in theirs { touched.formUnion(day.taskSlots[item]) }
-        for slot in touched.sorted() { fill(&day, slot, &random) }
         return true
     }
 
     private func clear(_ day: inout Day, _ t: Int) {
         guard let w = day.taskWorker[t] else { return }
-        for slot in day.taskSlots[t] { day.workers[w].slotState[slot] = idle(day, w, slot) }
+        for slot in day.taskSlots[t] { day.workers[w].slotState[slot] = Self.free }
         day.taskWorker[t] = nil
         day.taskSlots[t] = 0..<0
     }
@@ -360,7 +480,7 @@ struct Planner {
         let item = settings.tasks[t], worker = day.workers[w]
         guard item.suits(worker.kind) else { return false }
         func isOpen(_ slot: Int) -> Bool {
-            worker.slotState[slot] == Self.free || worker.slotState[slot] == Self.customers
+            [Self.free, Self.customers, Self.office].contains(worker.slotState[slot])
         }
         guard let minutes = item.minutes else {
             if let slot = moment(t), !worker.slots.contains(slot) || worker.slotState[slot] == Self.pause { return false }
@@ -381,7 +501,10 @@ struct Planner {
             slots = start..<(start + length)
         }
         guard !slots.isEmpty, slots.allSatisfy(isOpen) else { return false }
+        let office = slots.filter { worker.slotState[$0] == Self.office }.count
+        release(&day, w, slots)
         for slot in slots { day.workers[w].slotState[slot] = Self.task }
+        if office > 0 { _ = repaint(&day, w, Self.free, Self.office, office, &random) }
         day.taskWorker[t] = w
         day.taskSlots[t] = slots
         return true
@@ -397,27 +520,32 @@ struct Planner {
     /// Problems inside one day: gaps in cover first, then choppy or lopsided days.
     private func dayCost(_ day: Day) -> Double {
         var cost = 0.0
+        /// The most people at work at any time back office is allowed.
+        let fullHouse = (min(officeFrom, slotsPerDay)..<slotsPerDay).map { slot in
+            day.workers.reduce(0) { $0 + ($1.slots.contains(slot) ? 1 : 0) }
+        }.max() ?? 0
         for slot in 0..<slotsPerDay {
-            var serving = 0, resting = 0, office = 0, setOffice = 0
-            for worker in day.workers {
+            var resting = 0, setOffice = 0, office = 0, atWork = 0
+            for worker in day.workers where worker.slots.contains(slot) {
+                atWork += 1
                 switch worker.slotState[slot] {
-                case Self.customers: serving += 1
                 case Self.pause: resting += 1
-                case Self.free:
-                    office += 1
-                    // Before and after customer times there is nothing else to do.
-                    if worker.limitsOffice && day.need[slot] > 0 { setOffice += 1 }
+                case Self.office: setOffice += 1
+                // For people without a set amount, free time is back office time.
+                case Self.free where !worker.limitsOffice && slot >= officeFrom: office += 1
                 default: break
                 }
             }
             let away = resting + setOffice
             cost += Double(away * (away - 1) / 2) * 50
-            cost += Double(max(0, away - awayLimit(day, slot))) * 60
-            cost += Double(max(0, day.need[slot] - serving)) * 400
+            // Back office belongs where the most people are left. Capped so nobody loses their hours over it.
+            cost += Double(setOffice * min(6, fullHouse - (atWork - away))) * 35
+            cost += Double(max(0, away - awayLimit(day, slot))) * 350
             cost += Double(max(0, resting - settings.peopleOnBreakAtOnce)) * 300
-            cost += Double(max(0, day.officeNeed[slot] - office)) * 100
+            cost += Double(max(0, day.officeNeed[slot] - office - setOffice)) * 100
         }
-        let working = day.workers.map(workingSlots)
+        for turn in day.turns { cost += Double((turn.people - turn.servers.count) * turn.slots.count) * 400 }
+        let working = day.workers.map(\.slots.count)
         let totalWorked = working.reduce(0, +)
         let totalServing = day.workers.reduce(0) { sum, w in sum + w.slotState.filter { $0 == Self.customers }.count }
         let share = Double(totalServing) / Double(max(1, totalWorked))
@@ -435,15 +563,11 @@ struct Planner {
                 let length = end - slot
                 if state == Self.customers {
                     serving += length
-                    cost += 9
-                    if length < 4 { cost += Double(4 - length) * 6 }
-                    if length > 10 { cost += Double(length - 10) * 6 }
-                    // Prefer changeovers on the hour or half hour.
-                    if slot % 2 != 0 { cost += 10 }
-                    if end % 2 != 0 { cost += 10 }
                 } else if state == Self.free {
                     if length < 2 { cost += 5 }
-                    if worker.limitsOffice { cost += 9 + Double(max(0, 4 - length)) * 4 }
+                } else if state == Self.office {
+                    // A few longer stretches of back office are more use than many short ones.
+                    cost += 9 + Double(max(0, 4 - length)) * 14
                 }
                 slot = end
             }
@@ -456,7 +580,7 @@ struct Planner {
                     // Without this, giving nobody a middle break would count as perfectly fair.
                     if abs(offset) > 0.5 { cost += 40 }
                     // More than an hour off is too inconvenient, even to avoid an overlap.
-                    cost += max(0, abs(offset) - 4) * 160
+                    cost += max(0, abs(offset) - 4) * 400
                 } else {
                     cost += 1000
                 }
@@ -464,12 +588,6 @@ struct Planner {
         }
         cost += Double(day.taskWorker.filter { $0 == nil }.count) * 1500
         return cost
-    }
-
-    /// Slots at work, without back office time for people who have a set amount of it.
-    private func workingSlots(_ worker: Worker) -> Int {
-        guard worker.limitsOffice else { return worker.slots.count }
-        return worker.slots.count - worker.slotState.filter { $0 == Self.free }.count
     }
 
     private func emptyTally() -> Tally {
@@ -483,8 +601,8 @@ struct Planner {
         let able = settings.tasks.map { item in Double(day.workers.filter { item.suits($0.kind) }.count) }
         for (w, worker) in day.workers.enumerated() {
             guard let p = ids.firstIndex(of: worker.person.id) else { continue }
-            result[p].worked = Double(workingSlots(worker))
-            result[p].office = Double(worker.slotState.filter { $0 == Self.free }.count)
+            result[p].worked = Double(worker.slots.count)
+            result[p].office = Double(worker.slotState.filter { $0 == Self.office }.count)
             result[p].customers = Double(worker.slotState.filter { $0 == Self.customers }.count)
             if let start = worker.breakStart {
                 let offset = abs(worker.doubledOffset(start))
@@ -507,8 +625,7 @@ struct Planner {
         for day in history {
             for entry in day.people {
                 guard let p = ids.firstIndex(of: entry.personID) else { continue }
-                let office = settings.backOfficeWeek(entry.personID) == nil ? 0 : entry.minutes(.backOffice)
-                result[p].worked += Double(entry.hours.minutes - office) / Double(slotMinutes)
+                result[p].worked += Double(entry.hours.minutes) / Double(slotMinutes)
                 result[p].customers += Double(entry.minutes(.customers)) / Double(slotMinutes)
                 if let position = entry.breakPosition, let offset = entry.breakOffset {
                     result[p].breaks += 1
@@ -561,7 +678,7 @@ struct Planner {
             }
             if let target = settings.backOfficeWeek(people[p].id), days.contains(where: { $0[p].worked > 0 }) {
                 let gap = days.reduce(0) { $0 + $1[p].office } - Double(target) / Double(slotMinutes)
-                cost += abs(gap) * 220 + gap * gap * 2
+                cost += abs(gap) * 750 + gap * gap * 2
             }
             var taskGap = 0.0
             for t in sum.tasks.indices {
@@ -597,7 +714,11 @@ struct Planner {
                 switch state {
                 case Self.customers: blocks.append(Block(activity: .customers, span: span(slot..<end)))
                 case Self.pause: blocks.append(Block(activity: .breakTime, span: span(slot..<end)))
-                case Self.free: blocks.append(Block(activity: .backOffice, span: span(slot..<end)))
+                case Self.office: blocks.append(Block(activity: .backOffice, span: span(slot..<end)))
+                case Self.free:
+                    let change = worker.limitsOffice ? end : min(end, max(slot, officeFrom))
+                    if slot < change { blocks.append(Block(activity: .flexible, span: span(slot..<change))) }
+                    if change < end { blocks.append(Block(activity: .backOffice, span: span(change..<end))) }
                 default: break
                 }
                 slot = end
@@ -630,18 +751,19 @@ struct Planner {
             return found.isEmpty ? nil : found
         }
         var result: [Problem] = []
-        if let spans = stretches({ count(Self.customers, $0) < day.need[$0] }) {
+        let short = day.turns.filter { $0.servers.count < $0.people }
+        if let spans = stretches({ slot in short.contains { $0.slots.contains(slot) } }) {
             result.append(.customers(spans))
         }
-        if let spans = stretches({ count(Self.free, $0) < day.officeNeed[$0] }) {
+        if let spans = stretches({ slot in
+            day.officeNeed[slot] > day.workers.filter { isOffice($0, slot) }.count
+        }) {
             result.append(.backOffice(spans))
         }
         if let spans = stretches({ count(Self.pause, $0) > settings.peopleOnBreakAtOnce }) {
             result.append(.breaks(spans))
         } else if let spans = stretches({ slot in
-            day.need[slot] > 0 && awayLimit(day, slot) < day.workers.filter {
-                $0.slotState[slot] == Self.pause || ($0.limitsOffice && $0.slotState[slot] == Self.free)
-            }.count
+            awayLimit(day, slot) < count(Self.pause, slot) + count(Self.office, slot)
         }) {
             result.append(.away(spans))
         }

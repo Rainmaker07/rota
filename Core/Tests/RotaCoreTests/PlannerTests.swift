@@ -28,6 +28,11 @@ final class PlannerTests: XCTestCase {
                     time = block.span.end
                 }
                 XCTAssertEqual(time, person.hours.end, file: file, line: line)
+                XCTAssertTrue(person.spans(.backOffice).allSatisfy { $0.start >= plan.settings.backOfficeFrom }, file: file, line: line)
+                // One hour at a time, never two in a row.
+                let turns = person.spans(.customers)
+                XCTAssertTrue(turns.allSatisfy { $0.minutes == 60 && $0.start % 60 == 0 }, "\(turns)", file: file, line: line)
+                XCTAssertTrue(zip(turns, turns.dropFirst()).allSatisfy { $0.end < $1.start }, file: file, line: line)
             }
             for need in plan.settings.customerTimes {
                 for time in stride(from: need.span.start, to: need.span.end, by: slotMinutes) {
@@ -45,16 +50,13 @@ final class PlannerTests: XCTestCase {
             XCTAssertEqual(plan.days.flatMap(\.problems), [])
             let totals = Totals.by(person: plan.days)
             let customers = totals.values.map(\.customerMinutes)
-            XCTAssertLessThanOrEqual(customers.max()! - customers.min()!, 30)
+            XCTAssertLessThanOrEqual(customers.max()! - customers.min()!, 60)
             let middles = totals.values.map { $0.breaks[.middle] ?? 0 }
             XCTAssertLessThanOrEqual(middles.max()! - middles.min()!, 1)
             XCTAssertEqual(middles.reduce(0, +), 10, "one middle break per shift per day, the most that fits")
             XCTAssertEqual(totals.values.flatMap(\.tasks.values).max(), 1, "nobody repeats a task")
             let counts = totals.values.map(\.taskCount)
             XCTAssertLessThanOrEqual(counts.max()! - counts.min()!, 1)
-            let blocks = plan.days.flatMap(\.people).flatMap { $0.spans(.customers) }
-            XCTAssertLessThanOrEqual(blocks.count, 32 * 5 / 2, "customer time comes in a few longer stretches")
-            print("blocks", blocks.count, "quarter", blocks.filter { $0.start % 30 != 0 || $0.end % 30 != 0 }.count)
             XCTAssertEqual(plan.days.flatMap(\.people).map(\.taskIDs.count).max(), 1, "nobody gets two tasks in a day")
             print("customers", customers, "middles", middles, "tasks", counts)
         }
@@ -70,7 +72,7 @@ final class PlannerTests: XCTestCase {
         let customers = totals.values.map(\.customerMinutes)
         print("4 weeks: middles", middles, "customers", customers)
         XCTAssertLessThanOrEqual(middles.max()! - middles.min()!, 1)
-        XCTAssertLessThanOrEqual(customers.max()! - customers.min()!, 30)
+        XCTAssertLessThanOrEqual(customers.max()! - customers.min()!, 60)
     }
 
     func testCustomHoursAndQuarterHours() {
@@ -113,9 +115,25 @@ final class PlannerTests: XCTestCase {
 
     /// The most people on a break or in the back office at once, during customer times.
     func mostAway(_ day: DayPlan) -> Int {
-        stride(from: 9 * 60, to: 19 * 60, by: slotMinutes).map { time in
+        stride(from: 8 * 60, to: 20 * 60, by: slotMinutes).map { time in
             day.people.filter { ($0.spans(.breakTime) + $0.spans(.backOffice)).contains { $0.start <= time && time < $0.end } }.count
         }.max()!
+    }
+
+    /// With too few people to take turns, the gap is reported and nobody gets two hours in a row.
+    func testTwoWithCustomersButThreeAtWork() {
+        var settings = Settings()
+        settings.customerTimes[0].people = 2
+        let plan = Planner.plan(settings: settings, people: people, rota: rota(week), seed: 1)
+        for day in plan.days {
+            print("SHORT", day.problems.map(\.text))
+            XCTAssertFalse(day.problems.isEmpty)
+            for person in day.people {
+                let turns = person.spans(.customers)
+                XCTAssertTrue(turns.allSatisfy { $0.minutes == 60 })
+                XCTAssertTrue(zip(turns, turns.dropFirst()).allSatisfy { $0.end < $1.start })
+            }
+        }
     }
 
     func testWeeklyBackOffice() {
@@ -123,6 +141,7 @@ final class PlannerTests: XCTestCase {
             var settings = Settings()
             settings.backOfficeWeek = hours * 60
             settings.backOfficeWeekByPerson = [people[2].id: own * 60]
+            settings.breakFromShiftMinutes = 4 * 60
             for seed in UInt64(1)...2 {
                 let plan = Planner.plan(settings: settings, people: people, rota: rota(week), seed: seed)
                 let totals = Totals.by(person: plan.days)
@@ -132,11 +151,32 @@ final class PlannerTests: XCTestCase {
                 print("OFFICE", hours, office, "away", plan.days.map(mostAway), "offsets", offsets.map(abs).max()!,
                       "mids", offsets.filter { $0 == 0 }.count, "blocks", blocks.count, "customers", people.map { totals[$0.id]!.customerMinutes },
                       plan.days.flatMap(\.problems).map(\.text))
+                check(plan)
                 XCTAssertEqual(office, people.map { settings.backOfficeWeek($0.id)! })
-                XCTAssertEqual(plan.days.flatMap(\.problems), [])
-                XCTAssertEqual(plan.days.map(mostAway).max(), 1, "breaks and back office never overlap")
+                if own == 3 {
+                    XCTAssertEqual(plan.days.flatMap(\.problems), [])
+                    XCTAssertEqual(plan.days.map(mostAway).max(), 1, "breaks and back office never overlap")
+                } else {
+                    // 35 hours and all the breaks barely fit after 11:00, so a few overlaps are fine.
+                    XCTAssertLessThanOrEqual(plan.days.map(mostAway).max()!, 2)
+                }
                 XCTAssertLessThanOrEqual(offsets.map(abs).max()!, 60, "breaks stay near the middle")
             }
+        }
+    }
+
+    /// Early and late overlap from 11:30 to 16:30, so that is when the most people are left.
+    func testBackOfficeIsWhenMostPeopleAreThere() {
+        var settings = Settings()
+        settings.backOfficeWeek = 90
+        for seed in UInt64(1)...2 {
+            let plan = Planner.plan(settings: settings, people: people, rota: rota(week), seed: seed)
+            check(plan)
+            let spans = plan.days.flatMap(\.people).flatMap { $0.spans(.backOffice) }
+            print("PRESENT", spans.map(\.text))
+            XCTAssertEqual(spans.map(\.minutes).reduce(0, +), 8 * 90)
+            XCTAssertTrue(spans.allSatisfy { $0.start >= 11 * 60 + 30 && $0.end <= 16 * 60 + 30 })
+            XCTAssertLessThanOrEqual(plan.days.map(mostAway).max()!, 1)
         }
     }
 
@@ -147,7 +187,16 @@ final class PlannerTests: XCTestCase {
         settings.peopleOnBreakAtOnce = 4
         let plan = Planner.plan(settings: settings, people: people, rota: rota(week), seed: 1)
         print("OFFICE loose", plan.days.map(mostAway))
-        XCTAssertLessThanOrEqual(plan.days.map(mostAway).max()!, 1)
+        // Two at once is fine while early and late are both in, as more people are left than in the evening.
+        XCTAssertLessThanOrEqual(plan.days.map(mostAway).max()!, 2)
+        for day in plan.days {
+            for time in stride(from: 11 * 60, to: 20 * 60, by: slotMinutes) {
+                func on(_ spans: [TimeSpan]) -> Bool { spans.contains { $0.start <= time && time < $0.end } }
+                let away = day.people.filter { on($0.spans(.breakTime) + $0.spans(.backOffice)) }.count
+                let there = day.people.filter { on([$0.hours]) }.count - away
+                XCTAssertTrue(away < 2 || there >= 2, "day \(day.day) at \(clock(time))")
+            }
+        }
     }
 
     func testFourShifts() {
@@ -166,6 +215,7 @@ final class PlannerTests: XCTestCase {
             rota.set(Shift(kind: index % 2 == 0 ? "middle" : "short"), people[person].id, day)
         }
         let plan = Planner.plan(settings: settings, people: people, rota: rota, seed: 1)
+        check(plan)
         for day in plan.days {
             for task in settings.tasks {
                 let owners = day.people.filter { $0.taskIDs.contains(task.id) }
@@ -174,7 +224,11 @@ final class PlannerTests: XCTestCase {
                 XCTAssertTrue(owners.allSatisfy { task.suits($0.kind) })
             }
             for problem in day.problems {
-                guard case .task("Window", _) = problem else { XCTFail(problem.text); continue }
+                switch problem {
+                // 32 hours of back office after 11:00 cannot all be kept apart.
+                case .task("Window", _), .away: break
+                default: XCTFail(problem.text)
+                }
             }
         }
         XCTAssertEqual(people.map { Totals.by(person: plan.days)[$0.id]!.backOfficeMinutes }, people.map { _ in 240 })

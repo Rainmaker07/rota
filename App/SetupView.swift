@@ -22,7 +22,7 @@ struct SetupView: View {
                 }
                 taskSection
                 staffedSection(tr("Customer times"), $store.data.settings.customerTimes, add: tr("Add customer time"),
-                               footer: tr("At least this many people are with customers in these times."))
+                               footer: tr("This many people are with customers, in turns of one hour. Nobody has two turns in a row."))
                 staffedSection(tr("Back office times"), $store.data.settings.backOfficeTimes, add: tr("Add back office time"),
                                footer: tr("Only if you need people in the back office at set times."))
                 officeSection
@@ -67,12 +67,14 @@ struct SetupView: View {
                 Text(tr("All free time")).tag(Int?.none)
                 OfficeAmounts()
             }
+            TimePicker(title: tr("Earliest start"), minutes: $store.data.settings.backOfficeFrom,
+                       range: 0...(24 * 60 - slotMinutes))
         } header: {
             Text(tr("Back office per week"))
         } footer: {
             Text(tr(store.data.settings.backOfficeWeek == nil
-                ? "All time without customers, a task or a break is back office."
-                : "Each person gets this much back office time. The rest of their time goes to customers."))
+                ? "After the earliest start, all time without customers, a task or a break is back office."
+                : "Each person gets this much back office time, when the most people are left at work. Time left over is shown as flexible."))
         }
     }
 
@@ -86,7 +88,7 @@ struct SetupView: View {
             Text(tr("At the same time"))
         } footer: {
             Text(tr(countsOffice
-                ? "The most people away from customers at once. The app keeps it as low as it can, with breaks still near the middle of the shift."
+                ? "The most people on break or in the back office at once. The app keeps it as low as it can, with breaks still near the middle of the shift."
                 : "The most people on break at once. Set back office hours per week to count back office here too."))
         }
     }
@@ -174,7 +176,7 @@ struct SetupView: View {
             }
             .onDelete { times.wrappedValue.remove(atOffsets: $0) }
             Button(add) {
-                times.wrappedValue.append(StaffedTime(span: TimeSpan(start: 9 * 60, end: 12 * 60), people: 1))
+                times.wrappedValue.append(StaffedTime(span: TimeSpan(start: 12 * 60, end: 14 * 60), people: 1))
             }
         } header: {
             Text(title)

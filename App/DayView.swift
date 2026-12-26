@@ -72,7 +72,7 @@ struct DayView: View {
         let last = ((plan.people.map(\.hours.end).max() ?? 60) + 59) / 60
         let range = first * 60 ..< max(first + 1, last) * 60
         return VStack(alignment: .leading, spacing: 8) {
-            legend
+            legend(plan)
             HourScale(range: range)
             ForEach(plan.people) { person in
                 VStack(alignment: .leading, spacing: 4) {
@@ -100,9 +100,10 @@ struct DayView: View {
         }
     }
 
-    private var legend: some View {
-        HStack(spacing: 14) {
-            ForEach(Activity.allCases, id: \.self) { activity in
+    private func legend(_ plan: DayPlan) -> some View {
+        let used = Activity.allCases.filter { activity in plan.people.contains { !$0.spans(activity).isEmpty } }
+        return HStack(spacing: used.count > 4 ? 8 : 14) {
+            ForEach(used, id: \.self) { activity in
                 HStack(spacing: 5) {
                     RoundedRectangle(cornerRadius: 3).fill(Palette.fill(activity)).frame(width: 12, height: 12)
                     Text(activity.title).lineLimit(1).minimumScaleFactor(0.7)

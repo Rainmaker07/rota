@@ -96,19 +96,21 @@ let german: [String: String] = [
     "Open days": "Geöffnete Tage",
     "Add a task": "Aufgabe hinzufügen",
     "Customer times": "Kundenzeiten", "Add customer time": "Kundenzeit hinzufügen",
-    "At least this many people are with customers in these times.": "Mindestens so viele Personen sind in diesen Zeiten bei Kunden.",
+    "This many people are with customers, in turns of one hour. Nobody has two turns in a row.":
+        "So viele Personen sind bei Kunden, immer für eine Stunde. Niemand hat zwei Stunden hintereinander.",
+    "Flexible": "Flexibel", "Earliest start": "Frühester Beginn",
     "Back office times": "Backoffice-Zeiten", "Add back office time": "Backoffice-Zeit hinzufügen",
     "Only if you need people in the back office at set times.":
         "Nur nötig, wenn zu festen Zeiten jemand im Backoffice sein muss.",
     "Back office per week": "Backoffice pro Woche", "Each person": "Pro Person", "All free time": "Alle freie Zeit",
-    "Each person gets this much back office time. The rest of their time goes to customers.":
-        "Jede Person bekommt so viel Backoffice-Zeit. Die übrige Zeit geht an Kunden.",
-    "All time without customers, a task or a break is back office.":
+    "Each person gets this much back office time, when the most people are left at work. Time left over is shown as flexible.":
+        "Jede Person bekommt so viel Backoffice-Zeit, und zwar wenn die meisten anderen da sind. Übrige Zeit wird als flexibel angezeigt.",
+    "After the earliest start, all time without customers, a task or a break is back office.":
         "Alle Zeit ohne Kunden, Aufgabe oder Pause ist Backoffice.",
     "At the same time": "Gleichzeitig",
     "On break or in back office: {}": "In Pause oder Backoffice: {}",
-    "The most people away from customers at once. The app keeps it as low as it can, with breaks still near the middle of the shift.":
-        "So viele Personen dürfen höchstens gleichzeitig nicht bei Kunden sein. Die App hält es so niedrig wie möglich, Pausen bleiben nahe der Schichtmitte.",
+    "The most people on break or in the back office at once. The app keeps it as low as it can, with breaks still near the middle of the shift.":
+        "So viele Personen dürfen höchstens gleichzeitig in Pause oder Backoffice sein. Die App hält es so niedrig wie möglich, Pausen bleiben nahe der Schichtmitte.",
     "The most people on break at once. Set back office hours per week to count back office here too.":
         "So viele Personen dürfen höchstens gleichzeitig Pause machen. Lege Backoffice-Stunden pro Woche fest, damit auch Backoffice hier zählt.",
     "Like everyone ({})": "Wie alle ({})",

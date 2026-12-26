@@ -51,6 +51,7 @@ enum Palette {
         case .backOffice: return office
         case .breakTime: return pause
         case .task: return .primary
+        case .flexible: return Color(.systemGray4)
         }
     }
 
