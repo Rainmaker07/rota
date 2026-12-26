@@ -49,7 +49,7 @@ enum ExcelWriter {
         var formats = "<xf numFmtId=\"0\" fontId=\"0\" fillId=\"0\" borderId=\"0\" xfId=\"0\"/>"
             + "<xf numFmtId=\"0\" fontId=\"3\" fillId=\"0\" borderId=\"0\" xfId=\"0\" applyFont=\"1\"/>"
         for (index, fill) in fills.enumerated() {
-            let dark = fill == .header || fill == .dayHeader
+            let dark = fill.needsWhiteText
             for bold in [false, true] {
                 formats += "<xf numFmtId=\"49\" fontId=\"\(dark ? 2 : bold ? 1 : 0)\" fillId=\"\(index + 2)\" borderId=\"1\" xfId=\"0\" applyNumberFormat=\"1\" applyFont=\"1\" applyFill=\"1\" applyBorder=\"1\" applyAlignment=\"1\"><alignment vertical=\"center\" wrapText=\"1\"/></xf>"
             }

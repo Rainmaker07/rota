@@ -2,9 +2,12 @@ import Foundation
 
 /// One exported day as rows and cells. The PDF and the Excel file are both drawn from this.
 struct ExportTable {
+    /// The app's timeline uses the same colours.
     enum Fill: String, CaseIterable {
-        case none = "FFFFFF", header = "1F2430", customers = "FFE08A", office = "EEF0F3"
-        case pause = "FFC2CC", task = "BFE0FF", tint = "E6EFE9", dayHeader = "12372A"
+        case none = "FFFFFF", header = "1F2430", customers = "2447D8", office = "D5DCF8"
+        case pause = "FFB224", task = "0F7B6C", flexible = "EEF0F3", tint = "EDF1FF"
+
+        var needsWhiteText: Bool { self == .header || self == .customers || self == .task }
     }
 
     struct Cell {
@@ -41,7 +44,7 @@ enum ExportLayout: String, CaseIterable, Identifiable {
         let titles = [tr("Name"), tr("Task"), tr("Customers"), tr("Break"), tr("Back office")] + (hasFlexible ? [tr("Flexible")] : [])
         return ExportTable(
             title: title, sheetName: sheetName, widths: hasFlexible ? [16, 22, 16, 14, 16, 16] : [17, 22, 18, 16, 27],
-            header: titles.map { .init(text: $0, fill: .dayHeader, bold: true) },
+            header: titles.map { .init(text: $0, fill: .header, bold: true) },
             rows: plan.people.map { person in
                 [
                     .init(text: "\(person.name)\n\(person.hours.text)", bold: true),
@@ -73,7 +76,7 @@ enum ExportLayout: String, CaseIterable, Identifiable {
         // Tasks without a set length have no half hour to sit in, so they get a row of their own.
         if plan.people.contains(where: { !$0.duties.isEmpty }) {
             rows.insert([.init(text: tr("Tasks"), bold: true)] + plan.people.map { person in
-                let texts = person.duties.map { duty in duty.start.map { "\(duty.title) \(clock($0))" } ?? duty.title }
+                let texts = person.duties.map(\.text)
                 return .init(text: texts.joined(separator: "\n"), fill: texts.isEmpty ? .none : .task, bold: true)
             }, at: 0)
         }
@@ -90,7 +93,7 @@ enum ExportLayout: String, CaseIterable, Identifiable {
         case .backOffice: return .office
         case .breakTime: return .pause
         case .task: return .task
-        case .flexible: return .none
+        case .flexible: return .flexible
         }
     }
 }

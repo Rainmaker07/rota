@@ -53,11 +53,8 @@ let german: [String: String] = [
     "Add your team": "Team hinzufügen",
     "Add each person once. Then set who works which shift.":
         "Füge jede Person einmal hinzu. Lege dann fest, wer welche Schicht arbeitet.",
-    "Tap a day to switch shift. Hold for other hours.":
-        "Tippe auf einen Tag, um die Schicht zu wechseln. Gedrückt halten für andere Zeiten.",
     "Add a person": "Person hinzufügen",
     "Previous week": "Vorherige Woche", "Next week": "Nächste Woche", "Copy last week": "Letzte Woche kopieren",
-    "Tap a day to choose a shift or other hours.": "Tippe auf einen Tag, um eine Schicht oder andere Zeiten zu wählen.",
     "Other hours…": "Andere Zeiten …",
     "Planning…": "Wird geplant …", "Run the plan": "Plan erstellen", "Run again": "Neu erstellen",
     "Nothing is planned until you tap Run.": "Erst wenn du tippst, wird geplant.",
@@ -71,7 +68,6 @@ let german: [String: String] = [
     "No plan yet": "Noch kein Plan", "Nobody works this day": "An diesem Tag arbeitet niemand",
     "Set the week’s shifts, then tap Run the plan.": "Trage die Schichten der Woche ein und tippe auf „Plan erstellen“.",
     "Export": "Exportieren",
-    "Tap a person to see their times.": "Tippe auf eine Person, um ihre Zeiten zu sehen.",
     "Break, in the middle": "Pause, genau in der Mitte",
     "Break, {} min before the middle": "Pause, {} Min. vor der Mitte",
     "Break, {} min after the middle": "Pause, {} Min. nach der Mitte",
@@ -89,22 +85,15 @@ let german: [String: String] = [
     "Language": "Sprache",
     "Shifts": "Schichten", "Add a shift": "Schicht hinzufügen", "New shift": "Neue Schicht", "Shift name": "Name der Schicht",
     "Remove this shift?": "Diese Schicht entfernen?",
-    "People on {} become free this week and later. Tasks that only {} can get are removed too.":
-        "Wer {} arbeitet, hat diese und spätere Wochen frei. Aufgaben, die nur {} bekommt, werden auch entfernt.",
-    "Who can get it": "Wer sie bekommen kann", "Every shift": "Jede Schicht",
-    "Choose one or more shifts, or every shift.": "Wähle eine oder mehrere Schichten oder jede Schicht.",
+    "Every shift": "Jede Schicht",
     "Open days": "Geöffnete Tage",
     "Add a task": "Aufgabe hinzufügen",
     "Customer times": "Kundenzeiten", "Add customer time": "Kundenzeit hinzufügen",
-    "This many people are with customers, in turns of one hour. Nobody has two turns in a row.":
-        "So viele Personen sind bei Kunden, immer für eine Stunde. Niemand hat zwei Stunden hintereinander.",
     "Flexible": "Flexibel", "Earliest start": "Frühester Beginn",
     "Back office times": "Backoffice-Zeiten", "Add back office time": "Backoffice-Zeit hinzufügen",
     "Only if you need people in the back office at set times.":
         "Nur nötig, wenn zu festen Zeiten jemand im Backoffice sein muss.",
     "Back office per week": "Backoffice pro Woche", "Each person": "Pro Person", "All free time": "Alle freie Zeit",
-    "Each person gets this much back office time, when the most people are left at work. Time left over is shown as flexible.":
-        "Jede Person bekommt so viel Backoffice-Zeit, und zwar wenn die meisten anderen da sind. Übrige Zeit wird als flexibel angezeigt.",
     "After the earliest start, all time without customers, a task or a break is back office.":
         "Alle Zeit ohne Kunden, Aufgabe oder Pause ist Backoffice.",
     "At the same time": "Gleichzeitig",
@@ -120,11 +109,10 @@ let german: [String: String] = [
     "Breaks": "Pausen", "Length": "Länge", "No breaks": "Keine Pausen", "{} min": "{} Min.",
     "People on break at once: {}": "Gleichzeitig in Pause: {}",
     "For shifts of at least": "Für Schichten ab",
-    "Team": "Team", "Rename": "Umbenennen", "Remove": "Entfernen", "Remove {}": "{} entfernen",
+    "Team": "Team",
+    "Remove": "Entfernen", "Remove {}": "{} entfernen",
     "Remove from the team?": "Aus dem Team entfernen?",
-    "{} comes off this week and later weeks. Earlier plans stay as they are.":
-        "{} wird aus dieser und späteren Wochen entfernt. Frühere Pläne bleiben unverändert.",
-    "Add people from the Week screen.": "Füge Personen unter „Woche“ hinzu.",
+
     "1 person": "1 Person", "{} people": "{} Personen", "People at once: {}": "Personen gleichzeitig: {}",
     "Start": "Beginn", "End": "Ende",
     "Task name": "Name der Aufgabe", "Takes": "Dauer", "New task": "Neue Aufgabe", "No time": "Keine Zeit",
@@ -140,4 +128,71 @@ let german: [String: String] = [
     "Day plan {}": "Tagesplan {}", "Day plan {} week": "Tagesplan {} Woche",
     "The file could not be made. {}": "Die Datei konnte nicht erstellt werden. {}",
     "{} (continued)": "{} (Fortsetzung)",
+    // Week, version 1.3
+    "Undo": "Rückgängig",
+    "More": "Mehr",
+    "Fill in the usual week": "Übliche Woche eintragen",
+    "Save as the usual week": "Als übliche Woche sichern",
+    "Choose one, then tap or swipe across days. Hold a day for other hours.":
+        "Wähle etwas aus und tippe oder wische dann über die Tage. Für andere Zeiten gedrückt halten.",
+    "Make this day free": "Diesen Tag freigeben",
+    "Holiday": "Urlaub",
+    "Sick": "Krank",
+    "Replan from today": "Ab heute neu planen",
+    "Replan from tomorrow": "Ab morgen neu planen",
+    "Replan the whole week": "Ganze Woche neu planen",
+    "More ways to replan": "Weitere Möglichkeiten",
+    "This week is planned. Earlier days stay as they are.":
+        "Diese Woche ist geplant. Vergangene Tage bleiben, wie sie sind.",
+    "Replan a week that is over?": "Eine vergangene Woche neu planen?",
+    "The record of who did what that week changes, and with it the fairness of later weeks.":
+        "Damit ändert sich, wer in dieser Woche was gemacht hat, und so auch die Verteilung in späteren Wochen.",
+    // Working time
+    "only {} of rest since the last shift, 11 are needed.":
+        "nur {} Ruhezeit seit der letzten Schicht, nötig sind 11.",
+    "{} of work, more than 10.": "{} Arbeit, mehr als 10.",
+    "no break, {} min are needed.": "keine Pause, nötig sind {} Min.",
+    "{} min of break, {} are needed.": "{} Min. Pause, nötig sind {}.",
+    "Check working times": "Arbeitszeiten prüfen",
+    "Warns in the week about less than 11 hours of rest between shifts, more than 10 hours of work, and breaks under 30 minutes after 6 hours or 45 after 9. This is a reminder and not legal advice.":
+        "Warnt unter „Woche“ bei weniger als 11 Stunden Ruhezeit zwischen Schichten, mehr als 10 Stunden Arbeit und weniger als 30 Minuten Pause ab 6 oder 45 ab 9 Stunden. Das ist eine Erinnerung und keine Rechtsberatung.",
+    // Changing a plan by hand
+    "Right now, {}": "Gerade jetzt, {}",
+    "Unlock this day": "Diesen Tag entsperren",
+    "Locked": "Gesperrt",
+    "Tap a person to see and change their times.": "Tippe auf eine Person, um ihre Zeiten zu sehen und zu ändern.",
+    "Nobody else is free then": "Dann ist niemand sonst frei",
+    "Swap with": "Tauschen mit",
+    "Give to": "Geben an",
+    "Move to": "Verschieben auf",
+    "Unlock": "Entsperren",
+    "Keep when planning again": "Beim Neuplanen behalten",
+    // Set-up, version 1.3
+    "Shifts and open days": "Schichten und Öffnungstage",
+    "New person": "Neue Person",
+    "Every day": "Jeden Tag",
+    "Tap a person for their usual week, their tasks and their back office time.":
+        "Tippe auf eine Person für ihre übliche Woche, ihre Aufgaben und ihre Backoffice-Zeit.",
+    "{} comes off the rota from today on. Earlier days stay as they are.":
+        "{} wird ab heute aus dem Dienstplan genommen. Vergangene Tage bleiben, wie sie sind.",
+    "People on {} become free from today on. Tasks that only {} can get are removed too.":
+        "Wer {} arbeitet, hat ab heute frei. Aufgaben, die nur {} bekommt, werden auch entfernt.",
+    "Swipe left to remove a task.": "Wische nach links, um eine Aufgabe zu entfernen.",
+    "This many people are with customers, in turns of one hour. Nobody has two turns in a row. Tap a time to choose its days.":
+        "So viele Personen sind bei Kunden, immer für eine Stunde. Niemand hat zwei Stunden hintereinander. Tippe auf eine Zeit, um ihre Tage zu wählen.",
+    "A full week is {} days": "Eine volle Woche hat {} Tage",
+    "People who work fewer days than a full week get less. It goes where the most people are left at work. Time left over is shown as flexible.":
+        "Wer weniger Tage als eine volle Woche arbeitet, bekommt weniger. Die Zeit liegt dort, wo die meisten anderen da sind. Übrige Zeit wird als flexibel angezeigt.",
+    "Some of these begin before {}. They only count from then on, because of the earliest start above.":
+        "Einige beginnen vor {}. Wegen des frühesten Beginns oben zählen sie erst ab dann.",
+    "Usual week": "Übliche Woche",
+    "Tasks they can do": "Mögliche Aufgaben",
+    "In Week, open the menu at the top right to fill in everyone’s usual week.":
+        "Unter „Woche“ trägst du oben rechts im Menü die übliche Woche für alle ein.",
+    "An amount of their own is for the days they normally work. It only shrinks when they are on holiday or sick.":
+        "Eine eigene Menge gilt für die Tage, die diese Person normalerweise arbeitet. Sie wird nur bei Urlaub oder Krankheit kleiner.",
+    "Shifts that can get it": "Schichten, die sie bekommen können",
+    "People who can do it": "Wer sie machen kann",
+    "New people can do every task until you change it here.":
+        "Neue Personen können jede Aufgabe machen, bis du es hier änderst.",
 ]

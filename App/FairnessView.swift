@@ -35,6 +35,7 @@ struct FairnessView: View {
                 .padding(.bottom, 20)
             }
             .navigationTitle(tr("Fairness"))
+            .navigationBarTitleDisplayMode(.inline)
         }
     }
 
@@ -43,7 +44,7 @@ struct FairnessView: View {
         guard let plan = store.plan else { return [] }
         let week = Totals.by(person: plan.days)
         return people.compactMap { person in
-            guard let target = plan.settings.backOfficeWeek(person.id), let total = week[person.id],
+            guard let target = plan.settings.backOfficeTarget(person.id, in: plan.rota), let total = week[person.id],
                   total.backOfficeMinutes != target else { return nil }
             return tr("{} has {} of back office this week instead of {}.", person.name,
                       hoursText(total.backOfficeMinutes), hoursText(target))
@@ -121,9 +122,14 @@ private struct CustomerBar: View {
         GeometryReader { space in
             ZStack(alignment: .leading) {
                 RoundedRectangle(cornerRadius: 6).fill(Color(.secondarySystemBackground))
-                RoundedRectangle(cornerRadius: 6).fill(Palette.blue)
-                    .frame(width: max(56, space.size.width * share))
-                Text(text).font(.footnote.weight(.semibold)).foregroundStyle(.white).padding(.leading, 8)
+                let width = space.size.width * share
+                // Short bars have no room for the text, so it goes behind them.
+                let fits = width >= 60
+                RoundedRectangle(cornerRadius: 6).fill(Palette.blue).frame(width: width)
+                Text(text)
+                    .font(.footnote.weight(.semibold))
+                    .foregroundStyle(fits ? Color.white : Color.primary)
+                    .padding(.leading, fits ? 8 : width + 6)
             }
         }
         .frame(height: 24)

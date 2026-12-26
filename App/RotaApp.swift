@@ -3,10 +3,14 @@ import SwiftUI
 @main
 struct RotaApp: App {
     @StateObject private var store = Store()
+    @Environment(\.scenePhase) private var phase
 
     var body: some Scene {
         WindowGroup {
             RootView().environmentObject(store)
+        }
+        .onChange(of: phase) { _, phase in
+            if phase == .active { store.comeBack() } else { store.saveNow() }
         }
     }
 }
@@ -39,37 +43,11 @@ struct RootView: View {
     }
 }
 
-enum Palette {
-    static let blue = Color("AccentColor")
-    static let office = dynamic(light: 0xD5DCF8, dark: 0x3A4160)
-    static let pause = Color(red: 1, green: 0.698, blue: 0.141)
-    static let ink = Color(red: 0.07, green: 0.08, blue: 0.11)
+struct UndoButton: View {
+    @EnvironmentObject private var store: Store
 
-    static func fill(_ activity: Activity) -> Color {
-        switch activity {
-        case .customers: return blue
-        case .backOffice: return office
-        case .breakTime: return pause
-        case .task: return .primary
-        case .flexible: return Color(.systemGray4)
-        }
-    }
-
-    /// Shifts are coloured by their place in the list, starting again after six.
-    static func shift(_ index: Int) -> (fill: Color, text: Color) {
-        let choices: [(Color, Color)] = [
-            (office, .primary), (blue, .white), (Color(red: 0.62, green: 0.87, blue: 0.80), ink),
-            (Color(red: 0.42, green: 0.20, blue: 0.55), .white), (Color(red: 1, green: 0.80, blue: 0.55), ink),
-            (Color(red: 0.05, green: 0.40, blue: 0.40), .white),
-        ]
-        return choices[index % choices.count]
-    }
-
-    private static func dynamic(light: Int, dark: Int) -> Color {
-        Color(UIColor { trait in
-            let hex = trait.userInterfaceStyle == .dark ? dark : light
-            return UIColor(red: CGFloat(hex >> 16 & 0xFF) / 255, green: CGFloat(hex >> 8 & 0xFF) / 255,
-                           blue: CGFloat(hex & 0xFF) / 255, alpha: 1)
-        })
+    var body: some View {
+        Button(tr("Undo"), systemImage: "arrow.uturn.backward") { withAnimation { store.undo() } }
+            .disabled(!store.canUndo)
     }
 }

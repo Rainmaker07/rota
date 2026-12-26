@@ -49,8 +49,7 @@ enum PDFWriter {
                 color(hex: "B9BDC7").setStroke()
                 context.cgContext.setLineWidth(0.6)
                 context.cgContext.stroke(box)
-                let dark = cell.fill == .header || cell.fill == .dayHeader
-                text(cell.text, size: size, bold: cell.bold, color: dark ? .white : .black,
+                text(cell.text, size: size, bold: cell.bold, color: cell.fill.needsWhiteText ? .white : .black,
                      in: box.insetBy(dx: 6, dy: 1), centered: true)
                 x += column
             }

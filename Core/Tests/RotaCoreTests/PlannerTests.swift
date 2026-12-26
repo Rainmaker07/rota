@@ -140,6 +140,7 @@ final class PlannerTests: XCTestCase {
         for (hours, own) in [(3, 3), (4, 7)] {
             var settings = Settings()
             settings.backOfficeWeek = hours * 60
+            settings.fullWeekDays = 4
             settings.backOfficeWeekByPerson = [people[2].id: own * 60]
             settings.breakFromShiftMinutes = 4 * 60
             for seed in UInt64(1)...2 {
@@ -169,6 +170,7 @@ final class PlannerTests: XCTestCase {
     func testBackOfficeIsWhenMostPeopleAreThere() {
         var settings = Settings()
         settings.backOfficeWeek = 90
+        settings.fullWeekDays = 4
         for seed in UInt64(1)...2 {
             let plan = Planner.plan(settings: settings, people: people, rota: rota(week), seed: seed)
             check(plan)
@@ -184,6 +186,7 @@ final class PlannerTests: XCTestCase {
     func testOverlapStaysLowUnderALooseLimit() {
         var settings = Settings()
         settings.backOfficeWeek = 2 * 60
+        settings.fullWeekDays = 4
         settings.peopleOnBreakAtOnce = 4
         let plan = Planner.plan(settings: settings, people: people, rota: rota(week), seed: 1)
         print("OFFICE loose", plan.days.map(mostAway))
@@ -204,6 +207,7 @@ final class PlannerTests: XCTestCase {
         settings.shifts.insert(ShiftType(id: "middle", name: "Middle", span: TimeSpan(start: 10 * 60, end: 18 * 60)), at: 1)
         settings.shifts.append(ShiftType(id: "short", name: "Late 2", span: TimeSpan(start: 15 * 60, end: 20 * 60)))
         settings.backOfficeWeek = 4 * 60
+        settings.fullWeekDays = 4
         settings.tasks += [
             DailyTask(name: "Window", shifts: ["middle"], start: 10 * 60, minutes: 30),
             DailyTask(name: "Bins", shifts: ["late", "short"], start: nil, minutes: 15),

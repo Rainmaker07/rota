@@ -8,6 +8,13 @@ func clock(_ minutes: Int) -> String {
     String(format: "%02d:%02d", minutes / 60, minutes % 60)
 }
 
+extension KeyedDecodingContainer {
+    /// Reads a value that older versions of the app did not save.
+    func read<T: Decodable>(_ key: Key, or fallback: @autoclosure () -> T) throws -> T {
+        try decodeIfPresent(T.self, forKey: key) ?? fallback()
+    }
+}
+
 /// Names a shift type. Version 1.0 had only "early" and "late", and those names still work.
 typealias ShiftID = String
 
@@ -34,6 +41,15 @@ struct ShiftType: Codable, Identifiable, Hashable {
 struct Person: Codable, Identifiable, Hashable {
     var id = UUID()
     var name: String
+    /// The shifts this person normally works, by day. A week can be filled in from it.
+    var usual: [Int: Shift]?
+}
+
+/// Why someone who would normally work is away.
+enum Absence: String, Codable, CaseIterable, Hashable {
+    case holiday, sick
+
+    var title: String { self == .holiday ? tr("Holiday") : tr("Sick") }
 }
 
 struct Shift: Codable, Hashable {
@@ -55,10 +71,18 @@ struct DailyTask: Codable, Identifiable, Hashable {
     var name: String
     /// The shifts that can get this task. Empty means every shift.
     var shifts: Set<ShiftID> = []
+    /// The days it is done, 0 for Monday. Empty means every open day.
+    var days: Set<Int> = []
+    /// People who can't do this task. Kept this way round so that new people can do it.
+    var excluded: Set<UUID> = []
     /// Nil lets the planner choose when.
     var start: Int?
     /// Nil sets no time aside: someone is simply given the task.
     var minutes: Int?
+
+    func suits(_ shift: ShiftID) -> Bool { shifts.isEmpty || shifts.contains(shift) }
+    func suits(_ shift: ShiftID, _ person: UUID) -> Bool { suits(shift) && !excluded.contains(person) }
+    func isDone(on day: Int) -> Bool { days.isEmpty || days.contains(day) }
 }
 
 extension DailyTask {
@@ -71,14 +95,14 @@ extension DailyTask {
         name = try values.decode(String.self, forKey: .name)
         start = try values.decodeIfPresent(Int.self, forKey: .start)
         minutes = try values.decodeIfPresent(Int.self, forKey: .minutes)
+        days = try values.read(.days, or: [])
+        excluded = try values.read(.excluded, or: [])
         if let saved = try values.decodeIfPresent(Set<ShiftID>.self, forKey: .shifts) {
             shifts = saved
         } else {
             shifts = [try decoder.container(keyedBy: OldKeys.self).decode(ShiftID.self, forKey: .kind)]
         }
     }
-
-    func suits(_ shift: ShiftID) -> Bool { shifts.isEmpty || shifts.contains(shift) }
 }
 
 /// A stretch of the day that needs a number of people, for customers or back office.
@@ -86,6 +110,10 @@ struct StaffedTime: Codable, Identifiable, Hashable {
     var id = UUID()
     var span: TimeSpan
     var people: Int
+    /// Nil or empty means every open day.
+    var days: Set<Int>?
+
+    func applies(on day: Int) -> Bool { days.map { $0.isEmpty || $0.contains(day) } ?? true }
 }
 
 struct Settings: Codable, Hashable {
@@ -112,12 +140,41 @@ struct Settings: Codable, Hashable {
     var backOfficeWeek: Int?
     /// People whose weekly back office time differs from everyone else's.
     var backOfficeWeekByPerson: [UUID: Int] = [:]
+    /// How many days count as a full week. People who work fewer get less of `backOfficeWeek`.
+    var fullWeekDays = 5
     /// Back office time never begins before this, in minutes from midnight.
     var backOfficeFrom = 11 * 60
     /// Shifts shorter than this get no break.
     var breakFromShiftMinutes = 4 * 60
+    /// Warn about too little rest, too long days and too short breaks.
+    var checksWorkingTime = true
 
     func backOfficeWeek(_ person: UUID) -> Int? { backOfficeWeekByPerson[person] ?? backOfficeWeek }
+
+    /// What someone should get this week, in minutes. Nil when all their free time is back office.
+    /// The common amount shrinks for people who work fewer days than a full week. A person's
+    /// own amount shrinks only for days they are on holiday or sick.
+    func backOfficeTarget(_ person: UUID, in rota: WeekRota) -> Int? {
+        guard let amount = backOfficeWeek(person) else { return nil }
+        let worked = openDays.filter { rota.shift(person, $0) != nil }.count
+        guard worked > 0 else { return 0 }
+        let full = backOfficeWeekByPerson[person] == nil
+            ? max(worked, fullWeekDays)
+            : worked + openDays.filter { rota.absence(person, $0) != nil }.count
+        return Int((Double(amount * worked) / Double(full * slotMinutes)).rounded()) * slotMinutes
+    }
+
+    func breakLength(for hours: TimeSpan) -> Int { hours.minutes >= breakFromShiftMinutes ? breakMinutes : 0 }
+
+    /// The settings that change what a plan looks like, so that reordering a list does not count.
+    var essence: Settings {
+        var result = self
+        for index in result.shifts.indices { result.shifts[index].name = nil }
+        result.shifts.sort { $0.id < $1.id }
+        result.tasks.sort { $0.id.uuidString < $1.id.uuidString }
+        result.checksWorkingTime = true
+        return result
+    }
 
     /// Whether anyone has a set amount of back office time.
     var limitsBackOffice: Bool { backOfficeWeek != nil || !backOfficeWeekByPerson.isEmpty }
@@ -158,195 +215,48 @@ extension Settings {
         peopleOnBreakAtOnce = try values.decode(Int.self, forKey: .peopleOnBreakAtOnce)
         breakFromShiftMinutes = try values.decode(Int.self, forKey: .breakFromShiftMinutes)
         backOfficeWeek = try values.decodeIfPresent(Int.self, forKey: .backOfficeWeek)
-        backOfficeWeekByPerson = try values.decodeIfPresent([UUID: Int].self, forKey: .backOfficeWeekByPerson) ?? [:]
-        backOfficeFrom = try values.decodeIfPresent(Int.self, forKey: .backOfficeFrom) ?? 11 * 60
+        backOfficeWeekByPerson = try values.read(.backOfficeWeekByPerson, or: [:])
+        backOfficeFrom = try values.read(.backOfficeFrom, or: 11 * 60)
+        fullWeekDays = try values.read(.fullWeekDays, or: 5)
+        checksWorkingTime = try values.read(.checksWorkingTime, or: true)
     }
 }
 
-/// Shifts for one week, by day (0 is Monday) and then by person.
+/// Shifts and absences for one week, by day (0 is Monday) and then by person.
 struct WeekRota: Codable, Hashable {
     var days: [Int: [UUID: Shift]] = [:]
+    var absences: [Int: [UUID: Absence]] = [:]
+
+    var isEmpty: Bool { days.isEmpty && absences.isEmpty }
 
     func shift(_ person: UUID, _ day: Int) -> Shift? { days[day]?[person] }
+    func absence(_ person: UUID, _ day: Int) -> Absence? { absences[day]?[person] }
 
+    /// Sets a shift, or a free day with nil. Either way the person is no longer absent.
     mutating func set(_ shift: Shift?, _ person: UUID, _ day: Int) {
         days[day, default: [:]][person] = shift
         if days[day]?.isEmpty == true { days[day] = nil }
+        absences[day]?[person] = nil
+        if absences[day]?.isEmpty == true { absences[day] = nil }
+    }
+
+    mutating func set(_ absence: Absence, _ person: UUID, _ day: Int) {
+        set(nil, person, day)
+        absences[day, default: [:]][person] = absence
+    }
+
+    /// Only the open days from `first` on, which is what a plan depends on.
+    func planned(from first: Int, openDays: Set<Int>) -> WeekRota {
+        func matters(_ day: Int) -> Bool { day >= first && openDays.contains(day) }
+        return WeekRota(days: days.filter { matters($0.key) }, absences: absences.filter { matters($0.key) })
     }
 }
 
-enum Activity: String, Codable, CaseIterable, Hashable {
-    case customers, backOffice, breakTime, task
-    /// Time left over for someone whose back office time is a set amount.
-    case flexible
-
-    var title: String {
-        switch self {
-        case .customers: return tr("Customers")
-        case .backOffice: return tr("Back office")
-        case .breakTime: return tr("Break")
-        case .task: return tr("Task")
-        case .flexible: return tr("Flexible")
-        }
-    }
-}
-
-struct Block: Codable, Hashable {
-    var activity: Activity
-    var span: TimeSpan
-    /// The task's name when `activity` is `.task`.
-    var label: String?
-    var taskID: UUID?
-
-    var title: String { label ?? activity.title }
-}
-
-/// A task that has no time set aside for it, so it is not one of the day's blocks.
-struct Duty: Codable, Hashable {
-    var title: String
-    var taskID: UUID
-    var start: Int?
-}
-
-enum BreakPosition: String, Codable, Hashable { case early, middle, late }
-
-struct PersonDay: Codable, Hashable, Identifiable {
-    var personID: UUID
-    var name: String
-    var kind: ShiftID
-    var hours: TimeSpan
-    var blocks: [Block]
-    var duties: [Duty] = []
-
-    var id: UUID { personID }
-
-    func spans(_ activity: Activity) -> [TimeSpan] {
-        blocks.filter { $0.activity == activity }.map(\.span)
-    }
-
-    func minutes(_ activity: Activity) -> Int {
-        spans(activity).reduce(0) { $0 + $1.minutes }
-    }
-
-    /// Every task this person has, with or without time set aside.
-    var taskIDs: [UUID] { blocks.compactMap(\.taskID) + duties.map(\.taskID) }
-
-    /// Such as "Open up 08:00", in time order, with tasks that have no time last.
-    var taskTexts: [String] {
-        let timed = blocks.filter { $0.activity == .task }.map { (title: $0.title, start: Optional($0.span.start)) }
-        return (timed + duties.map { (title: $0.title, start: $0.start) })
-            .enumerated()
-            .sorted { ($0.element.start ?? .max, $0.offset) < ($1.element.start ?? .max, $1.offset) }
-            .map { item in item.element.start.map { "\(item.element.title) \(clock($0))" } ?? item.element.title }
-    }
-
-    /// How far the break sits from the exact middle of the shift. Negative is early.
-    var breakOffset: Int? {
-        guard let pause = spans(.breakTime).first else { return nil }
-        return ((pause.start + pause.end) - (hours.start + hours.end)) / 2
-    }
-
-    /// "Middle" allows half a slot, because some shifts have no exact middle on the 15-minute grid.
-    var breakPosition: BreakPosition? {
-        guard let offset = breakOffset else { return nil }
-        if abs(offset) * 2 <= slotMinutes { return .middle }
-        return offset < 0 ? .early : .late
-    }
-}
-
-extension PersonDay {
-    /// Plans saved by version 1.0 have no duties.
+extension WeekRota {
+    /// Weeks saved by version 1.2 or earlier have no absences.
     init(from decoder: Decoder) throws {
         let values = try decoder.container(keyedBy: CodingKeys.self)
-        personID = try values.decode(UUID.self, forKey: .personID)
-        name = try values.decode(String.self, forKey: .name)
-        kind = try values.decode(ShiftID.self, forKey: .kind)
-        hours = try values.decode(TimeSpan.self, forKey: .hours)
-        blocks = try values.decode([Block].self, forKey: .blocks)
-        duties = try values.decodeIfPresent([Duty].self, forKey: .duties) ?? []
-    }
-}
-
-/// What a plan could not cover. Kept as data so it reads right in either language.
-enum Problem: Codable, Hashable {
-    case customers([TimeSpan]), backOffice([TimeSpan]), breaks([TimeSpan])
-    /// Too many on a break or in the back office together.
-    case away([TimeSpan])
-    case noBreak(String)
-    case task(String, Int?)
-    /// Text from a plan saved by version 1.0.
-    case saved(String)
-
-    var text: String {
-        func list(_ spans: [TimeSpan]) -> String { spans.map(\.text).joined(separator: ", ") }
-        switch self {
-        case .customers(let spans): return tr("Too few people for customers: {}", list(spans))
-        case .backOffice(let spans): return tr("Too few people in the back office: {}", list(spans))
-        case .breaks(let spans): return tr("Too many people on break: {}", list(spans))
-        case .away(let spans): return tr("Too many people on break or in the back office: {}", list(spans))
-        case .noBreak(let name): return tr("No room for a break: {}", name)
-        case .task(let name, let start): return tr("Nobody free for {}", start.map { "\(name) \(clock($0))" } ?? name)
-        case .saved(let text): return text
-        }
-    }
-}
-
-struct DayPlan: Codable, Hashable {
-    var day: Int
-    var people: [PersonDay]
-    var problems: [Problem]
-}
-
-extension DayPlan {
-    init(from decoder: Decoder) throws {
-        let values = try decoder.container(keyedBy: CodingKeys.self)
-        day = try values.decode(Int.self, forKey: .day)
-        people = try values.decode([PersonDay].self, forKey: .people)
-        if let texts = try? values.decode([String].self, forKey: .problems) {
-            problems = texts.map(Problem.saved)
-        } else {
-            problems = try values.decode([Problem].self, forKey: .problems)
-        }
-    }
-}
-
-struct WeekPlan: Codable, Hashable {
-    var days: [DayPlan]
-    /// What the plan was made from, so the app can tell when it is out of date.
-    var rota: WeekRota
-    var settings: Settings
-}
-
-/// One person's totals over any number of day plans.
-struct Totals: Hashable {
-    var shifts = 0
-    var workedMinutes = 0
-    var customerMinutes = 0
-    var backOfficeMinutes = 0
-    var breaks: [BreakPosition: Int] = [:]
-    var breakOffsetMinutes = 0
-    var tasks: [UUID: Int] = [:]
-
-    var breakCount: Int { breaks.values.reduce(0, +) }
-    var taskCount: Int { tasks.values.reduce(0, +) }
-
-    mutating func add(_ day: PersonDay) {
-        shifts += 1
-        workedMinutes += day.hours.minutes
-        customerMinutes += day.minutes(.customers)
-        backOfficeMinutes += day.minutes(.backOffice)
-        if let position = day.breakPosition, let offset = day.breakOffset {
-            breaks[position, default: 0] += 1
-            breakOffsetMinutes += abs(offset)
-        }
-        for id in day.taskIDs { tasks[id, default: 0] += 1 }
-    }
-
-    static func by(person days: [DayPlan]) -> [UUID: Totals] {
-        var result: [UUID: Totals] = [:]
-        for day in days {
-            for entry in day.people { result[entry.personID, default: Totals()].add(entry) }
-        }
-        return result
+        days = try values.decode([Int: [UUID: Shift]].self, forKey: .days)
+        absences = try values.read(.absences, or: [:])
     }
 }

@@ -17,11 +17,29 @@ struct ExportView: View {
         var wholeWeek = true
     }
 
+    /// Each file type starts with the layout that suits it best.
+    private var format: Binding<Format> {
+        Binding { choice.format } set: { new in
+            guard new != choice.format else { return }
+            var next = choice
+            next.format = new
+            next.layout = new == .pdf ? .daySheet : .halfHourGrid
+            choice = next
+        }
+    }
+
     var body: some View {
         NavigationStack {
             Form {
+                if store.planIsOutOfDate {
+                    Section {
+                        Label(tr("The week or set-up changed since this plan. Run it again from Week."),
+                              systemImage: "exclamationmark.triangle.fill")
+                            .foregroundStyle(Palette.warning)
+                    }
+                }
                 Section {
-                    Picker(tr("File"), selection: $choice.format) {
+                    Picker(tr("File"), selection: format) {
                         ForEach(Format.allCases, id: \.self) { Text($0.rawValue).tag($0) }
                     }
                     .pickerStyle(.segmented)
@@ -30,7 +48,7 @@ struct ExportView: View {
                     }
                     Picker(tr("Days"), selection: $choice.wholeWeek) {
                         Text(tr("Every day this week")).tag(true)
-                        if days(false).isEmpty == false { Text(tr("Only {}", Week.names[store.day])).tag(false) }
+                        if !days(false).isEmpty { Text(tr("Only {}", Week.names[store.day])).tag(false) }
                     }
                 } footer: {
                     Text(tr(choice.format == .pdf ? "Each day starts on its own page." : "One sheet per day. Opens in Excel and Microsoft 365."))
@@ -49,10 +67,7 @@ struct ExportView: View {
             .navigationTitle(tr("Export"))
             .navigationBarTitleDisplayMode(.inline)
             .toolbar { Button(tr("Done")) { dismiss() } }
-            .onChange(of: choice.format) { _, format in
-                choice.layout = format == .pdf ? .daySheet : .halfHourGrid
-            }
-            .task(id: choice) { make() }
+            .task(id: choice) { await make() }
             .quickLookPreview($preview)
         }
     }
@@ -61,27 +76,38 @@ struct ExportView: View {
         (store.plan?.days ?? []).filter { wholeWeek || $0.day == store.day }
     }
 
-    private func make() {
+    private func make() async {
         file = nil
         failure = nil
-        let plans = days(choice.wholeWeek)
+        let wanted = choice, monday = store.monday
+        let plans = days(wanted.wholeWeek)
         guard let first = plans.first else { return }
+        let start = Week.format(Week.date(first.day, monday), "yyyy-MM-dd")
+        let name = tr(plans.count > 1 ? "Day plan {} week" : "Day plan {}", start)
+        // Drawing a week takes a moment, so it happens away from the screen.
+        let result = await Task.detached(priority: .userInitiated) { () -> Result<URL, Error> in
+            Result { try Self.write(plans, wanted, monday, name) }
+        }.value
+        guard !Task.isCancelled else { return }
+        switch result {
+        case .success(let url): file = url
+        case .failure(let error): failure = tr("The file could not be made. {}", error.localizedDescription)
+        }
+    }
+
+    nonisolated private static func write(_ plans: [DayPlan], _ choice: Choice, _ monday: Date, _ name: String) throws -> URL {
         let tables = plans.map { plan -> ExportTable in
-            let date = Week.date(plan.day, store.monday)
+            let date = Week.date(plan.day, monday)
             return choice.layout.table(plan, title: Week.longDay(date), sheetName: Week.shortDay(date))
         }
-        let start = Week.format(Week.date(first.day, store.monday), "yyyy-MM-dd")
-        let name = tr(plans.count > 1 ? "Day plan {} week" : "Day plan {}", start)
-        do {
-            let folder = FileManager.default.temporaryDirectory.appendingPathComponent("Export", isDirectory: true)
-            try? FileManager.default.removeItem(at: folder)
-            try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
-            let target = folder.appendingPathComponent(name).appendingPathExtension(choice.format == .pdf ? "pdf" : "xlsx")
-            let data = choice.format == .pdf ? PDFWriter.document(tables) : ExcelWriter.workbook(tables)
-            try data.write(to: target, options: .atomic)
-            file = target
-        } catch {
-            failure = tr("The file could not be made. {}", error.localizedDescription)
-        }
+        // One folder per choice, so that a file being shared is never replaced by another.
+        let folder = FileManager.default.temporaryDirectory
+            .appendingPathComponent("Export", isDirectory: true)
+            .appendingPathComponent(choice.layout.rawValue, isDirectory: true)
+        try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
+        let target = folder.appendingPathComponent(name).appendingPathExtension(choice.format == .pdf ? "pdf" : "xlsx")
+        let data = choice.format == .pdf ? PDFWriter.document(tables) : ExcelWriter.workbook(tables)
+        try data.write(to: target, options: .atomic)
+        return target
     }
 }
