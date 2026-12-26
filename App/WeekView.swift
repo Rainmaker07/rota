@@ -11,17 +11,17 @@ struct WeekView: View {
             ScrollView {
                 VStack(alignment: .leading, spacing: 6) {
                     if store.data.people.isEmpty {
-                        ContentUnavailableView("Add your team", systemImage: "person.2",
-                                               description: Text("Add each person once. Then set who works early or late."))
+                        ContentUnavailableView(tr("Add your team"), systemImage: "person.2",
+                                               description: Text(tr("Add each person once. Then set who works early or late.")))
                             .padding(.vertical, 40)
                     } else {
-                        Text("Tap a day to switch early, late or off. Hold for other hours.")
+                        Text(tr("Tap a day to switch early, late or off. Hold for other hours."))
                             .foregroundStyle(.secondary)
                             .padding(.bottom, 8)
                         header
                         ForEach(store.data.people) { row($0) }
                     }
-                    Button("Add a person") { newName = ""; addsPerson = true }
+                    Button(tr("Add a person")) { newName = ""; addsPerson = true }
                         .fontWeight(.semibold)
                         .frame(minHeight: 44)
                 }
@@ -31,19 +31,19 @@ struct WeekView: View {
             .navigationTitle(Week.title(store.monday, days: store.openDays))
             .toolbar {
                 ToolbarItemGroup(placement: .topBarTrailing) {
-                    Button("Previous week", systemImage: "chevron.left") { store.moveWeek(-1) }
-                    Button("Next week", systemImage: "chevron.right") { store.moveWeek(1) }
+                    Button(tr("Previous week"), systemImage: "chevron.left") { store.moveWeek(-1) }
+                    Button(tr("Next week"), systemImage: "chevron.right") { store.moveWeek(1) }
                 }
                 ToolbarItem(placement: .topBarLeading) {
                     if store.lastWeekRota != nil && store.rota.days.isEmpty {
-                        Button("Copy last week") { store.copyLastWeek() }
+                        Button(tr("Copy last week")) { store.copyLastWeek() }
                     }
                 }
             }
-            .alert("Add a person", isPresented: $addsPerson) {
-                TextField("Name", text: $newName)
-                Button("Add") { store.addPerson(newName) }
-                Button("Cancel", role: .cancel) {}
+            .alert(tr("Add a person"), isPresented: $addsPerson) {
+                TextField(tr("Name"), text: $newName)
+                Button(tr("Add")) { store.addPerson(newName) }
+                Button(tr("Cancel"), role: .cancel) {}
             }
             .sheet(item: $editing) { ShiftEditor(edit: $0) }
         }
@@ -82,12 +82,12 @@ struct WeekView: View {
         }
         .buttonStyle(.plain)
         .accessibilityLabel("\(person.name), \(Week.names[day])")
-        .accessibilityValue(shift.map { "\($0.kind.title), \(store.data.settings.hours($0).text)" } ?? "Off")
+        .accessibilityValue(shift.map { "\($0.kind.title), \(store.data.settings.hours($0).text)" } ?? tr("Off"))
         .contextMenu {
-            Button("Early \(store.data.settings.early.text)") { store.setShift(Shift(kind: .early), person, day) }
-            Button("Late \(store.data.settings.late.text)") { store.setShift(Shift(kind: .late), person, day) }
-            Button("Off") { store.setShift(nil, person, day) }
-            Button("Other hours…") { editing = ShiftEdit(person: person, day: day, shift: shift ?? Shift(kind: .early)) }
+            Button(tr("Early {}", store.data.settings.early.text)) { store.setShift(Shift(kind: .early), person, day) }
+            Button(tr("Late {}", store.data.settings.late.text)) { store.setShift(Shift(kind: .late), person, day) }
+            Button(tr("Off")) { store.setShift(nil, person, day) }
+            Button(tr("Other hours…")) { editing = ShiftEdit(person: person, day: day, shift: shift ?? Shift(kind: .early)) }
         }
     }
 
@@ -96,7 +96,7 @@ struct WeekView: View {
             Button { Task { await store.runPlan() } } label: {
                 HStack(spacing: 10) {
                     if store.isPlanning { ProgressView().tint(.white) }
-                    Text(store.isPlanning ? "Planning…" : store.plan == nil ? "Run the plan" : "Run again")
+                    Text(tr(store.isPlanning ? "Planning…" : store.plan == nil ? "Run the plan" : "Run again"))
                 }
                 .font(.body.weight(.semibold))
                 .frame(maxWidth: .infinity, minHeight: 36)
@@ -113,8 +113,8 @@ struct WeekView: View {
     }
 
     private var status: String {
-        if store.plan == nil { return "Nothing is planned until you tap Run." }
-        return store.planIsOutOfDate ? "Something changed since the last run." : "This week is planned."
+        if store.plan == nil { return tr("Nothing is planned until you tap Run.") }
+        return tr(store.planIsOutOfDate ? "Something changed since the last run." : "This week is planned.")
     }
 }
 
@@ -147,7 +147,7 @@ private struct ShiftLabel: View {
         } else if let shift {
             Text(compact ? String(shift.kind.title.prefix(1)) : shift.kind.title)
         } else {
-            Text(compact ? "–" : "Off")
+            Text(compact ? "–" : tr("Off"))
         }
     }
 }
@@ -170,21 +170,21 @@ private struct ShiftEditor: View {
         NavigationStack {
             Form {
                 Section {
-                    Picker("Shift", selection: $kind) {
+                    Picker(tr("Shift"), selection: $kind) {
                         ForEach(ShiftKind.allCases, id: \.self) { Text($0.title).tag($0) }
                     }
                     .pickerStyle(.segmented)
                     SpanRows(span: $span)
                 } footer: {
-                    Text("Early or late decides which tasks they can get.")
+                    Text(tr("Early or late decides which tasks they can get."))
                 }
             }
             .navigationTitle("\(edit.person.name), \(Week.names[edit.day])")
             .navigationBarTitleDisplayMode(.inline)
             .toolbar {
-                ToolbarItem(placement: .cancellationAction) { Button("Cancel") { dismiss() } }
+                ToolbarItem(placement: .cancellationAction) { Button(tr("Cancel")) { dismiss() } }
                 ToolbarItem(placement: .confirmationAction) {
-                    Button("Save") {
+                    Button(tr("Save")) {
                         store.setShift(Shift(kind: kind, custom: span), edit.person, edit.day)
                         dismiss()
                     }

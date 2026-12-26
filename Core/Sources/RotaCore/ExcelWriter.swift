@@ -69,12 +69,16 @@ enum ExcelWriter {
         func text(_ value: String, _ column: Int, _ row: Int, _ style: Int) -> String {
             "<c r=\"\(columnName(column))\(row)\" s=\"\(style)\" t=\"inlineStr\"><is><t xml:space=\"preserve\">\(escape(value))</t></is></c>"
         }
+        let scale = table.layout == .daySheet ? 1.3 : 1.15
         func row(_ number: Int, _ cells: [ExportTable.Cell], least: Int) -> String {
-            let lines = cells.map { $0.text.split(separator: "\n", omittingEmptySubsequences: false).count }.max() ?? 1
+            // Long names wrap, so count the lines they will need.
+            let lines = Swift.zip(cells, table.widths).map { cell, width in
+                cell.text.split(separator: "\n", omittingEmptySubsequences: false)
+                    .reduce(0) { $0 + max(1, Int((Double($1.count) / (width * scale - 1)).rounded(.up))) }
+            }.max() ?? 1
             return "<row r=\"\(number)\" ht=\"\(max(least, lines * 15 + 6))\" customHeight=\"1\">"
                 + cells.enumerated().map { text($1.text, $0, number, style($1)) }.joined() + "</row>"
         }
-        let scale = table.layout == .daySheet ? 1.3 : 1.15
         var body = "<row r=\"1\" ht=\"28\" customHeight=\"1\">\(text(table.title, 0, 1, 1))</row>"
         body += row(2, table.header, least: 22)
         for (index, cells) in table.rows.enumerated() { body += row(index + 3, cells, least: 19) }

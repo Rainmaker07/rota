@@ -27,7 +27,7 @@ enum ExportLayout: String, CaseIterable, Identifiable {
     case daySheet, halfHourGrid
 
     var id: String { rawValue }
-    var title: String { self == .daySheet ? "Day sheet" : "Half-hour grid" }
+    var title: String { tr(self == .daySheet ? "Day sheet" : "Half-hour grid") }
 
     func table(_ plan: DayPlan, title: String, sheetName: String) -> ExportTable {
         self == .daySheet
@@ -39,23 +39,23 @@ enum ExportLayout: String, CaseIterable, Identifiable {
         func times(_ spans: [TimeSpan]) -> String { spans.map(\.text).joined(separator: "\n") }
         return ExportTable(
             title: title, sheetName: sheetName, widths: [17, 22, 18, 16, 27],
-            header: ["Name", "Task", "Customers", "Break", "Back office"].map { .init(text: $0, fill: .dayHeader, bold: true) },
+            header: ["Name", "Task", "Customers", "Break", "Back office"].map { .init(text: tr($0), fill: .dayHeader, bold: true) },
             rows: plan.people.map { person in
                 [
                     .init(text: "\(person.name)\n\(person.hours.text)", bold: true),
-                    .init(text: person.tasks.map { "\($0.title) \(clock($0.span.start))" }.joined(separator: "\n")),
+                    .init(text: person.taskTexts.joined(separator: "\n")),
                     .init(text: times(person.spans(.customers)), fill: .tint, bold: true),
                     .init(text: times(person.spans(.breakTime)), bold: true),
                     .init(text: times(person.spans(.backOffice))),
                 ]
             },
-            notes: plan.problems, layout: .daySheet)
+            notes: plan.problems.map(\.text), layout: .daySheet)
     }
 
     private static func grid(_ plan: DayPlan, title: String, sheetName: String) -> ExportTable {
         let first = (plan.people.map(\.hours.start).min() ?? 0) / 30 * 30
         let last = plan.people.map(\.hours.end).max() ?? 0
-        let rows = stride(from: first, to: last, by: 30).map { start -> [ExportTable.Cell] in
+        var rows = stride(from: first, to: last, by: 30).map { start -> [ExportTable.Cell] in
             [.init(text: clock(start))] + plan.people.map { person in
                 let inside = person.blocks.filter { $0.span.start < start + 30 && $0.span.end > start }
                 guard let main = inside.first(where: { $0.activity == .breakTime })
@@ -68,11 +68,18 @@ enum ExportLayout: String, CaseIterable, Identifiable {
                              bold: main.activity == .breakTime || main.activity == .task)
             }
         }
+        // Tasks without a set length have no half hour to sit in, so they get a row of their own.
+        if plan.people.contains(where: { !$0.duties.isEmpty }) {
+            rows.insert([.init(text: tr("Tasks"), bold: true)] + plan.people.map { person in
+                let texts = person.duties.map { duty in duty.start.map { "\(duty.title) \(clock($0))" } ?? duty.title }
+                return .init(text: texts.joined(separator: "\n"), fill: texts.isEmpty ? .none : .task, bold: true)
+            }, at: 0)
+        }
         return ExportTable(
-            title: title, sheetName: sheetName, widths: [8] + plan.people.map { _ in 16 },
-            header: [.init(text: "Time", fill: .header, bold: true)]
+            title: title, sheetName: sheetName, widths: [9] + plan.people.map { _ in 16 },
+            header: [.init(text: tr("Time"), fill: .header, bold: true)]
                 + plan.people.map { .init(text: "\($0.name)\n\($0.hours.text)", fill: .header, bold: true) },
-            rows: rows, notes: plan.problems, layout: .halfHourGrid)
+            rows: rows, notes: plan.problems.map(\.text), layout: .halfHourGrid)
     }
 
     private static func fill(_ activity: Activity) -> ExportTable.Fill {

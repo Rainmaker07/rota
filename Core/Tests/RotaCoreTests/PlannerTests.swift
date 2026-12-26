@@ -14,6 +14,8 @@ final class PlannerTests: XCTestCase {
         return rota
     }
 
+    override func setUp() { Language.current = .english }
+
     let week = ["EELL-", "LE-EL", "E-ELL", "LLE-E", "-LLEE", "EL-LE", "-EELL", "LELE-"]
 
     /// Everyone's blocks must fill their shift exactly, and cover must match the settings.
@@ -53,7 +55,7 @@ final class PlannerTests: XCTestCase {
             let blocks = plan.days.flatMap(\.people).flatMap { $0.spans(.customers) }
             XCTAssertLessThanOrEqual(blocks.count, 32 * 5 / 2, "customer time comes in a few longer stretches")
             print("blocks", blocks.count, "quarter", blocks.filter { $0.start % 30 != 0 || $0.end % 30 != 0 }.count)
-            XCTAssertEqual(plan.days.flatMap(\.people).map(\.tasks.count).max(), 1, "nobody gets two tasks in a day")
+            XCTAssertEqual(plan.days.flatMap(\.people).map(\.taskIDs.count).max(), 1, "nobody gets two tasks in a day")
             print("customers", customers, "middles", middles, "tasks", counts)
         }
     }
@@ -93,7 +95,7 @@ final class PlannerTests: XCTestCase {
 
     func testTooFewPeopleIsReportedNotHidden() {
         let plan = Planner.plan(settings: Settings(), people: people, rota: rota(["E", "L"]), seed: 1, rounds: 5_000)
-        XCTAssertTrue(plan.days[0].problems.contains { $0.hasPrefix("Too few people for customers") })
+        XCTAssertTrue(plan.days[0].problems.contains { $0.text.hasPrefix("Too few people for customers") })
     }
 
     func testEmptyAndClosedDays() {
@@ -109,12 +111,149 @@ final class PlannerTests: XCTestCase {
         XCTAssertEqual(try JSONDecoder().decode(WeekPlan.self, from: JSONEncoder().encode(plan)), plan)
     }
 
+    /// The most people on a break or in the back office at once, during customer times.
+    func mostAway(_ day: DayPlan) -> Int {
+        stride(from: 9 * 60, to: 19 * 60, by: slotMinutes).map { time in
+            day.people.filter { ($0.spans(.breakTime) + $0.spans(.backOffice)).contains { $0.start <= time && time < $0.end } }.count
+        }.max()!
+    }
+
+    func testWeeklyBackOffice() {
+        for (hours, own) in [(3, 3), (4, 7)] {
+            var settings = Settings()
+            settings.backOfficeWeek = hours * 60
+            settings.backOfficeWeekByPerson = [people[2].id: own * 60]
+            for seed in UInt64(1)...2 {
+                let plan = Planner.plan(settings: settings, people: people, rota: rota(week), seed: seed)
+                let totals = Totals.by(person: plan.days)
+                let office = people.map { totals[$0.id]!.backOfficeMinutes }
+                let offsets = plan.days.flatMap(\.people).compactMap(\.breakOffset)
+                let blocks = plan.days.flatMap(\.people).flatMap { $0.spans(.backOffice) }
+                print("OFFICE", hours, office, "away", plan.days.map(mostAway), "offsets", offsets.map(abs).max()!,
+                      "mids", offsets.filter { $0 == 0 }.count, "blocks", blocks.count, "customers", people.map { totals[$0.id]!.customerMinutes },
+                      plan.days.flatMap(\.problems).map(\.text))
+                XCTAssertEqual(office, people.map { settings.backOfficeWeek($0.id)! })
+                XCTAssertEqual(plan.days.flatMap(\.problems), [])
+                XCTAssertEqual(plan.days.map(mostAway).max(), 1, "breaks and back office never overlap")
+                XCTAssertLessThanOrEqual(offsets.map(abs).max()!, 60, "breaks stay near the middle")
+            }
+        }
+    }
+
+    /// Even when two people may be on break together, they are only if it helps.
+    func testOverlapStaysLowUnderALooseLimit() {
+        var settings = Settings()
+        settings.backOfficeWeek = 2 * 60
+        settings.peopleOnBreakAtOnce = 4
+        let plan = Planner.plan(settings: settings, people: people, rota: rota(week), seed: 1)
+        print("OFFICE loose", plan.days.map(mostAway))
+        XCTAssertLessThanOrEqual(plan.days.map(mostAway).max()!, 1)
+    }
+
+    /// Tasks may leave out the start, the length or both.
+    func testTasksWithoutTimes() {
+        var settings = Settings()
+        settings.tasks = [
+            DailyTask(name: "Mail", kind: .early, start: nil, minutes: nil),
+            DailyTask(name: "Alarm", kind: .early, start: 12 * 60, minutes: nil),
+            DailyTask(name: "Shelves", kind: .early, start: nil, minutes: 45),
+            DailyTask(name: "Cash up", kind: .late, start: 19 * 60, minutes: 30),
+            DailyTask(name: "Bins", kind: .late, start: nil, minutes: 30),
+        ]
+        for seed in UInt64(1)...3 {
+            let plan = Planner.plan(settings: settings, people: people, rota: rota(week), seed: seed)
+            check(plan)
+            XCTAssertEqual(plan.days.flatMap(\.problems), [])
+            for day in plan.days {
+                for task in settings.tasks {
+                    let owners = day.people.filter { $0.taskIDs.contains(task.id) }
+                    XCTAssertEqual(owners.count, 1, task.name)
+                    XCTAssertEqual(owners.first?.kind, task.kind)
+                    let block = owners.first?.blocks.first { $0.taskID == task.id }
+                    XCTAssertEqual(block?.span.minutes, task.minutes, task.name)
+                }
+                let alarm = day.people.first { $0.duties.contains { $0.title == "Alarm" } }!
+                XCTAssertFalse(alarm.spans(.breakTime).contains { $0.start <= 720 && 720 < $0.end })
+                XCTAssertTrue(alarm.taskTexts.contains("Alarm 12:00"))
+            }
+            let counts = Totals.by(person: plan.days).values.flatMap(\.tasks.values)
+            XCTAssertLessThanOrEqual(counts.max()!, 2)
+        }
+        let table = ExportLayout.halfHourGrid.table(
+            Planner.plan(settings: settings, people: people, rota: rota(week), seed: 1, rounds: 1_000).days[0],
+            title: "", sheetName: "")
+        XCTAssertEqual(table.rows[0][0].text, "Tasks")
+        XCTAssertTrue(table.rows[0].contains { $0.text.contains("Mail") })
+    }
+
+    /// What version 1.0 saved on the phone must still open.
+    func testOpensVersionOnePlans() throws {
+        let id = UUID().uuidString, task = UUID().uuidString
+        let day = """
+        {"day":0,"problems":["Too few people"],"people":[{"personID":"\(id)","name":"A","kind":"early",
+        "hours":{"start":480,"end":540},"blocks":[{"activity":"task","label":"Open","taskID":"\(task)","span":{"start":480,"end":540}}]}]}
+        """
+        let plan = try JSONDecoder().decode(DayPlan.self, from: Data(day.utf8))
+        XCTAssertEqual(plan.problems.map(\.text), ["Too few people"])
+        XCTAssertEqual(plan.people[0].taskTexts, ["Open 08:00"])
+        let old = "{\"id\":\"\(id)\",\"name\":\"Open\",\"kind\":\"early\",\"start\":480,\"minutes\":30}"
+        XCTAssertEqual(try JSONDecoder().decode(DailyTask.self, from: Data(old.utf8)).start, 480)
+        // Version 1.0 settings lack the weekly back office keys.
+        var saved = try JSONSerialization.jsonObject(with: JSONEncoder().encode(Settings())) as! [String: Any]
+        saved["backOfficeWeek"] = nil
+        saved["backOfficeWeekByPerson"] = nil
+        let settings = try JSONDecoder().decode(Settings.self, from: JSONSerialization.data(withJSONObject: saved))
+        XCTAssertNil(settings.backOfficeWeek)
+        XCTAssertEqual(settings.tasks.count, 6)
+    }
+
+    /// Every text passed to `tr` in the app must have a German version with the same gaps.
+    func testEverythingIsTranslated() throws {
+        let root = URL(fileURLWithPath: #filePath).deletingLastPathComponent().deletingLastPathComponent()
+            .deletingLastPathComponent().deletingLastPathComponent()
+        var found = 0
+        for folder in ["App", "Core/Sources/RotaCore"] {
+            let url = root.appendingPathComponent(folder)
+            for file in try FileManager.default.contentsOfDirectory(atPath: url.path) where file.hasSuffix(".swift") {
+                let source = try String(contentsOf: url.appendingPathComponent(file), encoding: .utf8)
+                for call in source.components(separatedBy: "tr(").dropFirst() {
+                    // The first argument, up to a comma or bracket outside quotes.
+                    var quoted = false, depth = 0, texts: [String] = [], text = ""
+                    for letter in call {
+                        if letter == "\"" {
+                            if quoted { texts.append(text); text = "" }
+                            quoted.toggle()
+                        } else if quoted { text.append(letter)
+                        } else if letter == "(" { depth += 1
+                        } else if letter == ")" { if depth == 0 { break }; depth -= 1
+                        } else if letter == ",", depth == 0 { break }
+                    }
+                    for text in texts {
+                        let key = text.replacingOccurrences(of: "\\n", with: "\n")
+                        XCTAssertNotNil(german[key], "\(file): \(key)")
+                        found += 1
+                    }
+                }
+            }
+        }
+        XCTAssertGreaterThan(found, 100)
+        for (english, translation) in german {
+            XCTAssertEqual(english.components(separatedBy: "{}").count, translation.components(separatedBy: "{}").count, english)
+        }
+        Language.current = .german
+        XCTAssertEqual(tr("{} of {}", "1", "4"), "1 von 4")
+        XCTAssertEqual(ShiftKind.early.title, "Früh")
+    }
+
     func testExcelFile() throws {
         XCTAssertEqual(ZipWriter.crc32(Data("123456789".utf8)), 0xCBF4_3926)
         XCTAssertEqual(ExcelWriter.columnName(27), "AB")
         var staff = people
         staff[0].name = "Zoë & <Sam>"
-        let plan = Planner.plan(settings: Settings(), people: staff, rota: rota(week), seed: 1)
+        var settings = Settings()
+        settings.tasks.append(DailyTask(name: "Filialmail checken", kind: .early, start: nil, minutes: nil))
+        let plan = Planner.plan(settings: settings, people: staff, rota: rota(week), seed: 1)
+        Language.current = .german
         for layout in ExportLayout.allCases {
             let tables = plan.days.map { layout.table($0, title: "Day \($0.day)", sheetName: "Day \($0.day)") }
             let data = ExcelWriter.workbook(tables)

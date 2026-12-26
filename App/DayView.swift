@@ -13,24 +13,24 @@ struct DayView: View {
                 VStack(alignment: .leading, spacing: 14) {
                     dayPicker
                     if store.planIsOutOfDate {
-                        notice("The week or set-up changed since this plan. Run it again from Week.", "clock.arrow.circlepath")
+                        notice(tr("The week or set-up changed since this plan. Run it again from Week."), "clock.arrow.circlepath")
                     }
                     if let dayPlan {
-                        ForEach(dayPlan.problems, id: \.self) { notice($0, "exclamationmark.triangle.fill") }
+                        ForEach(dayPlan.problems, id: \.self) { notice($0.text, "exclamationmark.triangle.fill") }
                         timeline(dayPlan)
                     } else {
-                        ContentUnavailableView(store.plan == nil ? "No plan yet" : "Nobody works this day",
+                        ContentUnavailableView(tr(store.plan == nil ? "No plan yet" : "Nobody works this day"),
                                                systemImage: "calendar",
-                                               description: Text("Set the week’s shifts, then tap Run the plan."))
+                                               description: Text(tr("Set the week’s shifts, then tap Run the plan.")))
                             .padding(.vertical, 40)
                     }
                 }
                 .padding(.horizontal, 20)
                 .padding(.bottom, 20)
             }
-            .navigationTitle(Week.format(Week.date(store.day, store.monday), "EEEE d MMMM"))
+            .navigationTitle(Week.longDay(Week.date(store.day, store.monday)))
             .toolbar {
-                Button("Export", systemImage: "square.and.arrow.up") { exports = true }
+                Button(tr("Export"), systemImage: "square.and.arrow.up") { exports = true }
                     .disabled(store.plan?.days.isEmpty ?? true)
             }
             .sheet(isPresented: $exports) { ExportView() }
@@ -82,16 +82,21 @@ struct DayView: View {
                         Text(person.hours.text).font(.footnote).foregroundStyle(.secondary)
                     }
                     PersonBar(person: person, range: range).frame(height: 28)
+                    // Tasks with no length have no block on the bar.
+                    if !person.duties.isEmpty {
+                        Label(dutyText(person), systemImage: "checklist").font(.footnote)
+                    }
                     if selected == person.id { details(person) }
                 }
                 .contentShape(Rectangle())
                 .onTapGesture { withAnimation { selected = selected == person.id ? nil : person.id } }
                 .accessibilityElement(children: .ignore)
                 .accessibilityLabel("\(person.name), \(person.hours.text)")
-                .accessibilityValue(person.blocks.map { "\($0.title) \($0.span.text)" }.joined(separator: ", "))
+                .accessibilityValue(person.blocks.map { "\($0.title) \($0.span.text)" }.joined(separator: ", ")
+                    + (person.duties.isEmpty ? "" : ", " + dutyText(person)))
                 Divider()
             }
-            Text("Tap a person to see their times.").font(.footnote).foregroundStyle(.secondary)
+            Text(tr("Tap a person to see their times.")).font(.footnote).foregroundStyle(.secondary)
         }
     }
 
@@ -113,7 +118,7 @@ struct DayView: View {
             ForEach(person.blocks, id: \.self) { block in
                 GridRow {
                     Text(block.span.text).monospacedDigit().foregroundStyle(.secondary)
-                    Text(block.activity == .breakTime ? "Break, \(breakText(person))" : block.title)
+                    Text(block.activity == .breakTime ? breakText(person) : block.title)
                 }
             }
         }
@@ -123,12 +128,17 @@ struct DayView: View {
         .background(Color(.secondarySystemBackground), in: RoundedRectangle(cornerRadius: 12))
     }
 
+    private func dutyText(_ person: PersonDay) -> String {
+        person.duties.map { duty in duty.start.map { "\(duty.title) \(clock($0))" } ?? duty.title }
+            .joined(separator: ", ")
+    }
+
     private func breakText(_ person: PersonDay) -> String {
-        guard let offset = person.breakOffset, let position = person.breakPosition else { return "" }
+        guard let offset = person.breakOffset, let position = person.breakPosition else { return tr("Break") }
         switch position {
-        case .middle: return "in the middle"
-        case .early: return "\(-offset) min before the middle"
-        case .late: return "\(offset) min after the middle"
+        case .middle: return tr("Break, in the middle")
+        case .early: return tr("Break, {} min before the middle", "\(-offset)")
+        case .late: return tr("Break, {} min after the middle", "\(offset)")
         }
     }
 }

@@ -35,7 +35,7 @@ enum PDFWriter {
         var y: CGFloat = 0
         func startPage(continued: Bool) {
             context.beginPage()
-            text(table.title + (continued ? " (continued)" : ""), size: 24, bold: true, color: .black,
+            text(continued ? tr("{} (continued)", table.title) : table.title, size: 24, bold: true, color: .black,
                  in: CGRect(x: margin, y: margin, width: width, height: 32))
             y = margin + 40
             line(table.header, height: headerHeight)

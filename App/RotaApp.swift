@@ -19,17 +19,20 @@ struct RootView: View {
     var body: some View {
         TabView(selection: $store.tab) {
             WeekView()
-                .tabItem { Label("Week", systemImage: "calendar") }.tag(AppTab.week)
+                .tabItem { Label(tr("Week"), systemImage: "calendar") }.tag(AppTab.week)
             DayView()
-                .tabItem { Label("Day", systemImage: "chart.bar.xaxis") }.tag(AppTab.day)
+                .tabItem { Label(tr("Day"), systemImage: "chart.bar.xaxis") }.tag(AppTab.day)
             FairnessView()
-                .tabItem { Label("Fairness", systemImage: "scalemass") }.tag(AppTab.fairness)
+                .tabItem { Label(tr("Fairness"), systemImage: "scalemass") }.tag(AppTab.fairness)
             SetupView()
-                .tabItem { Label("Set-up", systemImage: "slider.horizontal.3") }.tag(AppTab.setup)
+                .tabItem { Label(tr("Set-up"), systemImage: "slider.horizontal.3") }.tag(AppTab.setup)
         }
+        // Switching language redraws every screen.
+        .id(store.language)
+        .environment(\.locale, store.language.locale)
         .tint(Palette.blue)
-        .alert("Couldn’t save or open your data", isPresented: $store.showsProblem) {
-            Button("OK", role: .cancel) {}
+        .alert(tr("Couldn’t save or open your data"), isPresented: $store.showsProblem) {
+            Button(tr("OK"), role: .cancel) {}
         } message: {
             Text(store.problem)
         }

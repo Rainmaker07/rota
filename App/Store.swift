@@ -7,6 +7,8 @@ struct SavedData: Codable {
     /// Keyed by the week's Monday, such as "2027-01-04".
     var rotas: [String: WeekRota] = [:]
     var plans: [String: WeekPlan] = [:]
+    /// Nil until someone uses the switch. The app then follows the iPhone.
+    var language: Language?
 }
 
 @MainActor
@@ -32,10 +34,11 @@ final class Store: ObservableObject {
             if FileManager.default.fileExists(atPath: file.path) {
                 data = try JSONDecoder().decode(SavedData.self, from: Data(contentsOf: file))
             }
+            Language.current = language
         } catch {
             // Never write over a file that could not be read.
             canSave = false
-            report("Your saved rota could not be opened, so changes won’t be saved. \(error.localizedDescription)")
+            report(tr("Your saved rota could not be opened, so changes won’t be saved. {}", error.localizedDescription))
         }
         day = min(Week.dayIndex(Date()), 6)
         if !data.settings.openDays.contains(day) { day = openDays.first ?? 0 }
@@ -46,13 +49,21 @@ final class Store: ObservableObject {
         do {
             try JSONEncoder().encode(data).write(to: file, options: .atomic)
         } catch {
-            report("Your last change could not be saved. \(error.localizedDescription)")
+            report(tr("Your last change could not be saved. {}", error.localizedDescription))
         }
     }
 
     private func report(_ text: String) {
         problem = text
         showsProblem = true
+    }
+
+    var language: Language {
+        get { data.language ?? .device }
+        set {
+            Language.current = newValue
+            data.language = newValue
+        }
     }
 
     // MARK: The week on screen
@@ -127,6 +138,7 @@ final class Store: ObservableObject {
     func remove(_ person: Person) {
         var changed = data
         changed.people.removeAll { $0.id == person.id }
+        changed.settings.backOfficeWeekByPerson[person.id] = nil
         let thisWeek = Week.key(Week.monday(of: Date()))
         for key in changed.rotas.keys where key >= thisWeek {
             for day in 0..<7 where changed.rotas[key]!.shift(person.id, day) != nil {
@@ -159,8 +171,10 @@ enum Week {
         calendar.firstWeekday = 2
         return calendar
     }()
-    static let shortNames = ["Mon", "Tue", "Wed", "Thu", "Fri", "Sat", "Sun"]
-    static let names = ["Monday", "Tuesday", "Wednesday", "Thursday", "Friday", "Saturday", "Sunday"]
+    static var shortNames: [String] { ["Mon", "Tue", "Wed", "Thu", "Fri", "Sat", "Sun"].map { tr($0) } }
+    static var names: [String] {
+        ["Monday", "Tuesday", "Wednesday", "Thursday", "Friday", "Saturday", "Sunday"].map { tr($0) }
+    }
 
     static func dayIndex(_ date: Date) -> Int { (calendar.component(.weekday, from: date) + 5) % 7 }
 
@@ -187,17 +201,27 @@ enum Week {
     static func format(_ date: Date, _ pattern: String) -> String {
         let formatter = DateFormatter()
         formatter.calendar = calendar
-        formatter.locale = Locale(identifier: "en_GB")
+        formatter.locale = Language.current.locale
         formatter.dateFormat = pattern
         return formatter.string(from: date)
     }
 
-    /// "4–8 January", or "28 December – 1 January" across months.
+    /// "Wednesday 6 January" or "Mittwoch, 6. Januar".
+    static func longDay(_ date: Date) -> String {
+        format(date, Language.current == .german ? "EEEE, d. MMMM" : "EEEE d MMMM")
+    }
+
+    static func shortDay(_ date: Date) -> String {
+        format(date, Language.current == .german ? "EEE d. MMM" : "EEE d MMM")
+    }
+
+    /// "4–8 January" or "4.–8. Januar", with both months where the week crosses into a new one.
     static func title(_ monday: Date, days: [Int]) -> String {
         let first = date(days.first ?? 0, monday), last = date(days.last ?? 6, monday)
+        let dot = Language.current == .german ? "." : ""
         if calendar.component(.month, from: first) == calendar.component(.month, from: last) {
-            return first == last ? format(first, "d MMMM") : "\(format(first, "d"))–\(format(last, "d MMMM"))"
+            return first == last ? format(first, "d\(dot) MMMM") : "\(format(first, "d"))\(dot)–\(format(last, "d\(dot) MMMM"))"
         }
-        return "\(format(first, "d MMM")) – \(format(last, "d MMM"))"
+        return "\(format(first, "d\(dot) MMM")) – \(format(last, "d\(dot) MMM"))"
     }
 }

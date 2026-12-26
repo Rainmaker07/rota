@@ -2,6 +2,7 @@
 
 An iPhone app that shares out a team's tasks, breaks and customer time fairly.
 You enter who works early or late, then tap Run. Export each day as PDF or Excel.
+English and German, with a switch in Set-up.
 
 - `App/`: the SwiftUI screens and the PDF writer
 - `Core/`: the planner and the Excel writer, tested with `swift test --package-path Core`

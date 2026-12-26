@@ -21,24 +21,24 @@ struct ExportView: View {
         NavigationStack {
             Form {
                 Section {
-                    Picker("File", selection: $choice.format) {
+                    Picker(tr("File"), selection: $choice.format) {
                         ForEach(Format.allCases, id: \.self) { Text($0.rawValue).tag($0) }
                     }
                     .pickerStyle(.segmented)
-                    Picker("Layout", selection: $choice.layout) {
+                    Picker(tr("Layout"), selection: $choice.layout) {
                         ForEach(ExportLayout.allCases) { Text($0.title).tag($0) }
                     }
-                    Picker("Days", selection: $choice.wholeWeek) {
-                        Text("Every day this week").tag(true)
-                        if days(false).isEmpty == false { Text("Only \(Week.names[store.day])").tag(false) }
+                    Picker(tr("Days"), selection: $choice.wholeWeek) {
+                        Text(tr("Every day this week")).tag(true)
+                        if days(false).isEmpty == false { Text(tr("Only {}", Week.names[store.day])).tag(false) }
                     }
                 } footer: {
-                    Text(choice.format == .pdf ? "Each day starts on its own page." : "One sheet per day. Opens in Excel and Microsoft 365.")
+                    Text(tr(choice.format == .pdf ? "Each day starts on its own page." : "One sheet per day. Opens in Excel and Microsoft 365."))
                 }
                 Section {
                     if let file {
-                        Button("Preview") { preview = file }
-                        ShareLink("Share or save", item: file)
+                        Button(tr("Preview")) { preview = file }
+                        ShareLink(tr("Share or save"), item: file)
                     } else if let failure {
                         Text(failure)
                     } else {
@@ -46,9 +46,9 @@ struct ExportView: View {
                     }
                 }
             }
-            .navigationTitle("Export")
+            .navigationTitle(tr("Export"))
             .navigationBarTitleDisplayMode(.inline)
-            .toolbar { Button("Done") { dismiss() } }
+            .toolbar { Button(tr("Done")) { dismiss() } }
             .onChange(of: choice.format) { _, format in
                 choice.layout = format == .pdf ? .daySheet : .halfHourGrid
             }
@@ -68,10 +68,10 @@ struct ExportView: View {
         guard let first = plans.first else { return }
         let tables = plans.map { plan -> ExportTable in
             let date = Week.date(plan.day, store.monday)
-            return choice.layout.table(plan, title: Week.format(date, "EEEE d MMMM"), sheetName: Week.format(date, "EEE d MMM"))
+            return choice.layout.table(plan, title: Week.longDay(date), sheetName: Week.shortDay(date))
         }
         let start = Week.format(Week.date(first.day, store.monday), "yyyy-MM-dd")
-        let name = "Day plan \(start)\(plans.count > 1 ? " week" : "")"
+        let name = tr(plans.count > 1 ? "Day plan {} week" : "Day plan {}", start)
         do {
             let folder = FileManager.default.temporaryDirectory.appendingPathComponent("Export", isDirectory: true)
             try? FileManager.default.removeItem(at: folder)
@@ -81,7 +81,7 @@ struct ExportView: View {
             try data.write(to: target, options: .atomic)
             file = target
         } catch {
-            failure = "The file could not be made. \(error.localizedDescription)"
+            failure = tr("The file could not be made. {}", error.localizedDescription)
         }
     }
 }

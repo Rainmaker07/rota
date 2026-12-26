@@ -14,50 +14,60 @@ struct FairnessView: View {
         NavigationStack {
             ScrollView {
                 VStack(alignment: .leading, spacing: 16) {
-                    Picker("Period", selection: $includesHistory) {
-                        Text("This week").tag(false)
-                        Text("With the \(Store.historyWeeks) weeks before").tag(true)
+                    Picker(tr("Period"), selection: $includesHistory) {
+                        Text(tr("This week")).tag(false)
+                        Text(tr("With the {} weeks before", "\(Store.historyWeeks)")).tag(true)
                     }
                     .pickerStyle(.segmented)
                     if people.isEmpty {
-                        ContentUnavailableView("No plan yet", systemImage: "scalemass",
-                                               description: Text("Run a week’s plan to see how evenly it is shared."))
+                        ContentUnavailableView(tr("No plan yet"), systemImage: "scalemass",
+                                               description: Text(tr("Run a week’s plan to see how evenly it is shared.")))
                             .padding(.vertical, 40)
                     } else {
                         Text(summary(people.compactMap { totals[$0.id] })).foregroundStyle(.secondary)
                         overview(people, totals)
-                        Text("Who does which task").font(.title3.weight(.semibold)).padding(.top, 8)
+                        ForEach(officeGaps(people), id: \.self) { Text($0).font(.footnote).foregroundStyle(.secondary) }
+                        Text(tr("Who does which task")).font(.title3.weight(.semibold)).padding(.top, 8)
                         taskTable(people, totals)
                     }
                 }
                 .padding(.horizontal, 20)
                 .padding(.bottom, 20)
             }
-            .navigationTitle("Fairness")
+            .navigationTitle(tr("Fairness"))
         }
     }
 
-    private func hours(_ minutes: Int) -> String {
-        (Double(minutes) / 60).formatted(.number.precision(.fractionLength(0...2))) + " h"
+    /// People whose set back office time could not be met this week, or was exceeded.
+    private func officeGaps(_ people: [Person]) -> [String] {
+        guard let plan = store.plan else { return [] }
+        let week = Totals.by(person: plan.days)
+        return people.compactMap { person in
+            guard let target = plan.settings.backOfficeWeek(person.id), let total = week[person.id],
+                  total.backOfficeMinutes != target else { return nil }
+            return tr("{} has {} of back office this week instead of {}.", person.name,
+                      hoursText(total.backOfficeMinutes), hoursText(target))
+        }
     }
 
     private func summary(_ totals: [Totals]) -> String {
         let customers = totals.map(\.customerMinutes)
         let low = customers.min() ?? 0, high = customers.max() ?? 0
-        let time = low == high ? "Everyone has \(hours(low)) with customers."
-            : "Everyone has \(hours(low)) to \(hours(high)) with customers. People who work fewer hours get less."
+        let time = low == high ? tr("Everyone has {} with customers.", hoursText(low))
+            : tr("Everyone has {} to {} with customers. People who work fewer hours get less.", hoursText(low), hoursText(high))
         let most = totals.flatMap(\.tasks.values).max() ?? 0
-        return most == 1 ? time + " Nobody repeats a task." : time
+        return most == 1 ? time + " " + tr("Nobody repeats a task.") : time
     }
 
     private func overview(_ people: [Person], _ totals: [UUID: Totals]) -> some View {
         let most = max(1, totals.values.map(\.customerMinutes).max() ?? 1)
-        return Grid(alignment: .leading, horizontalSpacing: 12, verticalSpacing: 10) {
+        return Grid(alignment: .leading, horizontalSpacing: 10, verticalSpacing: 10) {
             GridRow(alignment: .bottom) {
-                Text("Name")
-                Text("Customers")
-                Text("Middle\nbreaks").gridColumnAlignment(.trailing).multilineTextAlignment(.trailing)
-                Text("Tasks").gridColumnAlignment(.trailing)
+                Text(tr("Name"))
+                Text(tr("Customers"))
+                Text(tr("Back\noffice")).gridColumnAlignment(.trailing).multilineTextAlignment(.trailing)
+                Text(tr("Middle\nbreaks")).gridColumnAlignment(.trailing).multilineTextAlignment(.trailing)
+                Text(tr("Tasks")).gridColumnAlignment(.trailing)
             }
             .font(.footnote)
             .foregroundStyle(.secondary)
@@ -65,8 +75,9 @@ struct FairnessView: View {
                 let total = totals[person.id] ?? Totals()
                 GridRow {
                     Text(person.name).fontWeight(.semibold).lineLimit(1)
-                    CustomerBar(share: Double(total.customerMinutes) / Double(most), text: hours(total.customerMinutes))
-                    Text("\(total.breaks[.middle] ?? 0) of \(total.breakCount)").monospacedDigit()
+                    CustomerBar(share: Double(total.customerMinutes) / Double(most), text: hoursText(total.customerMinutes))
+                    Text(hoursText(total.backOfficeMinutes)).monospacedDigit().fixedSize()
+                    Text(tr("{} of {}", "\(total.breaks[.middle] ?? 0)", "\(total.breakCount)")).monospacedDigit()
                     Text("\(total.taskCount)").monospacedDigit().fontWeight(.semibold)
                 }
                 Divider()
@@ -78,7 +89,7 @@ struct FairnessView: View {
         ScrollView(.horizontal, showsIndicators: false) {
             Grid(horizontalSpacing: 14, verticalSpacing: 10) {
                 GridRow {
-                    Text("Task").gridColumnAlignment(.leading)
+                    Text(tr("Task")).gridColumnAlignment(.leading)
                     ForEach(people) { Text($0.name) }
                 }
                 .font(.footnote)
