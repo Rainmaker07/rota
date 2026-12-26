@@ -8,10 +8,27 @@ func clock(_ minutes: Int) -> String {
     String(format: "%02d:%02d", minutes / 60, minutes % 60)
 }
 
-enum ShiftKind: String, Codable, CaseIterable, Hashable {
-    case early, late
+/// Names a shift type. Version 1.0 had only "early" and "late", and those names still work.
+typealias ShiftID = String
 
-    var title: String { tr(self == .early ? "Early" : "Late") }
+/// A shift the team works, such as an early shift from 08:00 to 16:30.
+struct ShiftType: Codable, Identifiable, Hashable {
+    var id: ShiftID = UUID().uuidString
+    /// Nil for the two built-in shifts until someone renames them, so they follow the language.
+    var name: String?
+    var span: TimeSpan
+
+    var title: String { name ?? (id == "early" ? tr("Early") : tr("Late")) }
+
+    /// A very short form for narrow columns: the first letter, or three where that is not unique.
+    func shortTitle(among shifts: [ShiftType]) -> String {
+        let letter = title.prefix(1)
+        let isUnique = shifts.filter { $0.title.prefix(1).lowercased() == letter.lowercased() }.count <= 1
+        if isUnique { return String(letter) }
+        // "Early 2" becomes "E2".
+        if let number = title.split(separator: " ").last, Int(number) != nil { return "\(letter)\(number)" }
+        return String(title.prefix(3))
+    }
 }
 
 struct Person: Codable, Identifiable, Hashable {
@@ -20,8 +37,8 @@ struct Person: Codable, Identifiable, Hashable {
 }
 
 struct Shift: Codable, Hashable {
-    var kind: ShiftKind
-    /// Set only when this day differs from the usual early or late hours.
+    var kind: ShiftID
+    /// Set only when this day differs from the shift's usual hours.
     var custom: TimeSpan?
 }
 
@@ -36,11 +53,32 @@ struct TimeSpan: Codable, Hashable {
 struct DailyTask: Codable, Identifiable, Hashable {
     var id = UUID()
     var name: String
-    var kind: ShiftKind
+    /// The shifts that can get this task. Empty means every shift.
+    var shifts: Set<ShiftID> = []
     /// Nil lets the planner choose when.
     var start: Int?
     /// Nil sets no time aside: someone is simply given the task.
     var minutes: Int?
+}
+
+extension DailyTask {
+    private enum OldKeys: String, CodingKey { case kind }
+
+    /// Tasks saved by version 1.1 or earlier belong to one shift.
+    init(from decoder: Decoder) throws {
+        let values = try decoder.container(keyedBy: CodingKeys.self)
+        id = try values.decode(UUID.self, forKey: .id)
+        name = try values.decode(String.self, forKey: .name)
+        start = try values.decodeIfPresent(Int.self, forKey: .start)
+        minutes = try values.decodeIfPresent(Int.self, forKey: .minutes)
+        if let saved = try values.decodeIfPresent(Set<ShiftID>.self, forKey: .shifts) {
+            shifts = saved
+        } else {
+            shifts = [try decoder.container(keyedBy: OldKeys.self).decode(ShiftID.self, forKey: .kind)]
+        }
+    }
+
+    func suits(_ shift: ShiftID) -> Bool { shifts.isEmpty || shifts.contains(shift) }
 }
 
 /// A stretch of the day that needs a number of people, for customers or back office.
@@ -51,17 +89,19 @@ struct StaffedTime: Codable, Identifiable, Hashable {
 }
 
 struct Settings: Codable, Hashable {
-    var early = TimeSpan(start: 8 * 60, end: 16 * 60 + 30)
-    var late = TimeSpan(start: 11 * 60 + 30, end: 20 * 60)
+    var shifts = [
+        ShiftType(id: "early", span: TimeSpan(start: 8 * 60, end: 16 * 60 + 30)),
+        ShiftType(id: "late", span: TimeSpan(start: 11 * 60 + 30, end: 20 * 60)),
+    ]
     /// Days after Monday: 0 is Monday, 6 is Sunday.
     var openDays: Set<Int> = [0, 1, 2, 3, 4]
     var tasks: [DailyTask] = [
-        DailyTask(name: tr("Open up"), kind: .early, start: 8 * 60, minutes: 30),
-        DailyTask(name: tr("Count float"), kind: .early, start: 8 * 60, minutes: 30),
-        DailyTask(name: tr("Deliveries"), kind: .early, start: 8 * 60 + 30, minutes: 30),
-        DailyTask(name: tr("Restock"), kind: .late, start: 19 * 60, minutes: 30),
-        DailyTask(name: tr("Cash up"), kind: .late, start: 19 * 60, minutes: 30),
-        DailyTask(name: tr("Lock up"), kind: .late, start: 19 * 60 + 30, minutes: 30),
+        DailyTask(name: tr("Open up"), shifts: ["early"], start: 8 * 60, minutes: 30),
+        DailyTask(name: tr("Count float"), shifts: ["early"], start: 8 * 60, minutes: 30),
+        DailyTask(name: tr("Deliveries"), shifts: ["early"], start: 8 * 60 + 30, minutes: 30),
+        DailyTask(name: tr("Restock"), shifts: ["late"], start: 19 * 60, minutes: 30),
+        DailyTask(name: tr("Cash up"), shifts: ["late"], start: 19 * 60, minutes: 30),
+        DailyTask(name: tr("Lock up"), shifts: ["late"], start: 19 * 60 + 30, minutes: 30),
     ]
     var customerTimes = [StaffedTime(span: TimeSpan(start: 9 * 60, end: 19 * 60), people: 2)]
     var backOfficeTimes: [StaffedTime] = []
@@ -81,16 +121,33 @@ struct Settings: Codable, Hashable {
     var limitsBackOffice: Bool { backOfficeWeek != nil || !backOfficeWeekByPerson.isEmpty }
 
     func hours(_ shift: Shift) -> TimeSpan {
-        shift.custom ?? (shift.kind == .early ? early : late)
+        shift.custom ?? type(shift.kind)?.span ?? TimeSpan(start: 0, end: 0)
+    }
+
+    func type(_ id: ShiftID) -> ShiftType? { shifts.first { $0.id == id } }
+
+    /// Removes a shift, and tasks that only it could get. The last shift always stays.
+    mutating func removeShift(_ id: ShiftID) {
+        guard shifts.count > 1 else { return }
+        shifts.removeAll { $0.id == id }
+        tasks.removeAll { $0.shifts == [id] }
+        for index in tasks.indices { tasks[index].shifts.remove(id) }
     }
 }
 
 extension Settings {
-    /// Settings saved by version 1.0 have no weekly back office time.
+    private enum OldKeys: String, CodingKey { case early, late }
+
+    /// Version 1.0 had no weekly back office time, and up to 1.1 there were exactly two shifts.
     init(from decoder: Decoder) throws {
         let values = try decoder.container(keyedBy: CodingKeys.self)
-        early = try values.decode(TimeSpan.self, forKey: .early)
-        late = try values.decode(TimeSpan.self, forKey: .late)
+        if let saved = try values.decodeIfPresent([ShiftType].self, forKey: .shifts) {
+            shifts = saved
+        } else {
+            let old = try decoder.container(keyedBy: OldKeys.self)
+            shifts = [ShiftType(id: "early", span: try old.decode(TimeSpan.self, forKey: .early)),
+                      ShiftType(id: "late", span: try old.decode(TimeSpan.self, forKey: .late))]
+        }
         openDays = try values.decode(Set<Int>.self, forKey: .openDays)
         tasks = try values.decode([DailyTask].self, forKey: .tasks)
         customerTimes = try values.decode([StaffedTime].self, forKey: .customerTimes)
@@ -150,7 +207,7 @@ enum BreakPosition: String, Codable, Hashable { case early, middle, late }
 struct PersonDay: Codable, Hashable, Identifiable {
     var personID: UUID
     var name: String
-    var kind: ShiftKind
+    var kind: ShiftID
     var hours: TimeSpan
     var blocks: [Block]
     var duties: [Duty] = []
@@ -197,7 +254,7 @@ extension PersonDay {
         let values = try decoder.container(keyedBy: CodingKeys.self)
         personID = try values.decode(UUID.self, forKey: .personID)
         name = try values.decode(String.self, forKey: .name)
-        kind = try values.decode(ShiftKind.self, forKey: .kind)
+        kind = try values.decode(ShiftID.self, forKey: .kind)
         hours = try values.decode(TimeSpan.self, forKey: .hours)
         blocks = try values.decode([Block].self, forKey: .blocks)
         duties = try values.decodeIfPresent([Duty].self, forKey: .duties) ?? []

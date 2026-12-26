@@ -3,6 +3,7 @@ import SwiftUI
 struct SetupView: View {
     @EnvironmentObject private var store: Store
     @State private var removing: Person?
+    @State private var removingShift: ShiftType?
 
     var body: some View {
         NavigationStack {
@@ -13,18 +14,13 @@ struct SetupView: View {
                     }
                     .pickerStyle(.segmented)
                 }
-                Section(tr("Usual hours")) {
-                    NavigationLink { SpanEditor(title: tr("Early shift"), span: $store.data.settings.early) } label: {
-                        LabeledContent(tr("Early"), value: store.data.settings.early.text)
-                    }
-                    NavigationLink { SpanEditor(title: tr("Late shift"), span: $store.data.settings.late) } label: {
-                        LabeledContent(tr("Late"), value: store.data.settings.late.text)
-                    }
+                shiftSection
+                Section(tr("Open days")) {
                     NavigationLink { OpenDays() } label: {
-                        LabeledContent(tr("Open days"), value: store.openDays.map { Week.shortNames[$0] }.joined(separator: " "))
+                        Text(store.openDays.map { Week.shortNames[$0] }.joined(separator: " "))
                     }
                 }
-                ForEach(ShiftKind.allCases, id: \.self) { taskSection($0) }
+                taskSection
                 staffedSection(tr("Customer times"), $store.data.settings.customerTimes, add: tr("Add customer time"),
                                footer: tr("At least this many people are with customers in these times."))
                 staffedSection(tr("Back office times"), $store.data.settings.backOfficeTimes, add: tr("Add back office time"),
@@ -49,10 +45,21 @@ struct SetupView: View {
             } message: { person in
                 Text(tr("{} comes off this week and later weeks. Earlier plans stay as they are.", person.name))
             }
+            .confirmationDialog(tr("Remove this shift?"), isPresented: isRemovingShift, titleVisibility: .visible,
+                                presenting: removingShift) { type in
+                Button(tr("Remove {}", type.title), role: .destructive) { store.removeShift(type) }
+            } message: { type in
+                Text(tr("People on {} become free this week and later. Tasks that only {} can get are removed too.",
+                        type.title, type.title))
+            }
         }
     }
 
     private var isRemoving: Binding<Bool> { Binding { removing != nil } set: { if !$0 { removing = nil } } }
+
+    private var isRemovingShift: Binding<Bool> {
+        Binding { removingShift != nil } set: { if !$0 { removingShift = nil } }
+    }
 
     private var officeSection: some View {
         Section {
@@ -106,25 +113,51 @@ struct SetupView: View {
         }
     }
 
-    private func taskSection(_ kind: ShiftKind) -> some View {
-        let tasks = store.data.settings.tasks.filter { $0.kind == kind }
-        let hours = kind == .early ? store.data.settings.early : store.data.settings.late
-        return Section(tr(kind == .early ? "Early tasks" : "Late tasks")) {
-            ForEach(tasks) { task in
-                NavigationLink { TaskEditor(task: task) } label: {
-                    LabeledContent(task.name, value: details(task))
+    private var shiftSection: some View {
+        Section(tr("Shifts")) {
+            ForEach(Array(store.data.settings.shifts.enumerated()), id: \.element.id) { index, type in
+                NavigationLink { ShiftTypeEditor(type: type, isNew: false) } label: {
+                    HStack(spacing: 10) {
+                        RoundedRectangle(cornerRadius: 4).fill(Palette.shift(index).fill).frame(width: 18, height: 18)
+                        LabeledContent(type.title, value: type.span.text)
+                    }
+                }
+                .swipeActions {
+                    if store.data.settings.shifts.count > 1 {
+                        Button(tr("Remove")) { removingShift = type }.tint(.red)
+                    }
                 }
             }
-            .onDelete { offsets in
-                let ids = offsets.map { tasks[$0].id }
-                store.data.settings.tasks.removeAll { ids.contains($0.id) }
-            }
+            .onMove { store.data.settings.shifts.move(fromOffsets: $0, toOffset: $1) }
             NavigationLink {
-                TaskEditor(task: DailyTask(name: "", kind: kind, start: hours.start, minutes: 30))
+                ShiftTypeEditor(type: ShiftType(name: "", span: TimeSpan(start: 9 * 60, end: 17 * 60 + 30)), isNew: true)
             } label: {
-                Text(tr(kind == .early ? "Add early task" : "Add late task")).foregroundStyle(Palette.blue)
+                Text(tr("Add a shift")).foregroundStyle(Palette.blue)
             }
         }
+    }
+
+    private var taskSection: some View {
+        Section(tr("Tasks")) {
+            ForEach(store.data.settings.tasks) { task in
+                NavigationLink { TaskEditor(task: task) } label: {
+                    VStack(alignment: .leading, spacing: 2) {
+                        LabeledContent(task.name, value: details(task))
+                        Text(shiftNames(task)).font(.footnote).foregroundStyle(.secondary)
+                    }
+                }
+            }
+            .onDelete { store.data.settings.tasks.remove(atOffsets: $0) }
+            .onMove { store.data.settings.tasks.move(fromOffsets: $0, toOffset: $1) }
+            NavigationLink { TaskEditor(task: DailyTask(name: "")) } label: {
+                Text(tr("Add a task")).foregroundStyle(Palette.blue)
+            }
+        }
+    }
+
+    private func shiftNames(_ task: DailyTask) -> String {
+        task.shifts.isEmpty ? tr("Every shift")
+            : store.data.settings.shifts.filter { task.shifts.contains($0.id) }.map(\.title).joined(separator: ", ")
     }
 
     /// Such as "08:00, 30 min". Empty when neither is set.
@@ -221,14 +254,36 @@ struct TimePicker: View {
     }
 }
 
-private struct SpanEditor: View {
-    let title: String
-    @Binding var span: TimeSpan
+private struct ShiftTypeEditor: View {
+    @EnvironmentObject private var store: Store
+    @Environment(\.dismiss) private var dismiss
+    @State var type: ShiftType
+    let isNew: Bool
+    @State private var name = ""
+
+    private var cleanName: String { name.trimmingCharacters(in: .whitespacesAndNewlines) }
 
     var body: some View {
-        Form { SpanRows(span: $span) }
-            .navigationTitle(title)
-            .navigationBarTitleDisplayMode(.inline)
+        Form {
+            TextField(tr("Shift name"), text: $name)
+            SpanRows(span: $type.span)
+        }
+        .navigationTitle(cleanName.isEmpty ? tr("New shift") : cleanName)
+        .navigationBarTitleDisplayMode(.inline)
+        .onAppear { if name.isEmpty { name = type.title } }
+        .toolbar {
+            Button(tr("Save")) {
+                // An unchanged built-in name keeps following the language.
+                if cleanName != type.title { type.name = cleanName }
+                if isNew {
+                    store.data.settings.shifts.append(type)
+                } else if let index = store.data.settings.shifts.firstIndex(where: { $0.id == type.id }) {
+                    store.data.settings.shifts[index] = type
+                }
+                dismiss()
+            }
+            .disabled(cleanName.isEmpty)
+        }
     }
 }
 
@@ -274,6 +329,17 @@ private struct TaskEditor: View {
     @Environment(\.dismiss) private var dismiss
     @State var task: DailyTask
 
+    private func choice(_ title: String, isOn: Bool, action: @escaping () -> Void) -> some View {
+        Button(action: action) {
+            HStack {
+                Text(title).foregroundStyle(Color.primary)
+                Spacer()
+                if isOn { Image(systemName: "checkmark").fontWeight(.semibold) }
+            }
+        }
+        .accessibilityAddTraits(isOn ? .isSelected : [])
+    }
+
     private var name: String { task.name.trimmingCharacters(in: .whitespacesAndNewlines) }
 
     private var explanation: String {
@@ -289,9 +355,6 @@ private struct TaskEditor: View {
         Form {
             Section {
                 TextField(tr("Task name"), text: $task.name)
-                Picker(tr("Shift"), selection: $task.kind) {
-                    ForEach(ShiftKind.allCases, id: \.self) { Text($0.title).tag($0) }
-                }
                 Picker(tr("Start"), selection: $task.start) {
                     Text(tr("No time")).tag(Int?.none)
                     ForEach(Array(stride(from: 0, to: 24 * 60, by: slotMinutes)), id: \.self) {
@@ -306,6 +369,18 @@ private struct TaskEditor: View {
                 }
             } footer: {
                 Text(explanation)
+            }
+            Section {
+                choice(tr("Every shift"), isOn: task.shifts.isEmpty) { task.shifts = [] }
+                ForEach(store.data.settings.shifts) { type in
+                    choice("\(type.title) \(type.span.text)", isOn: task.shifts.contains(type.id)) {
+                        if task.shifts.remove(type.id) == nil { task.shifts.insert(type.id) }
+                    }
+                }
+            } header: {
+                Text(tr("Who can get it"))
+            } footer: {
+                Text(tr("Choose one or more shifts, or every shift."))
             }
         }
         .navigationTitle(name.isEmpty ? tr("New task") : name)

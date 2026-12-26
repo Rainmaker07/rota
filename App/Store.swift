@@ -95,13 +95,32 @@ final class Store: ObservableObject {
         data.rotas[weekKey] = week
     }
 
-    /// Early, then late, then off.
+    /// Each shift in turn, then off.
     func cycleShift(_ person: Person, _ day: Int) {
-        switch rota.shift(person.id, day)?.kind {
-        case nil: setShift(Shift(kind: .early), person, day)
-        case .early: setShift(Shift(kind: .late), person, day)
-        case .late: setShift(nil, person, day)
+        let shifts = data.settings.shifts
+        guard let kind = rota.shift(person.id, day)?.kind else {
+            if let first = shifts.first { setShift(Shift(kind: first.id), person, day) }
+            return
         }
+        let next = (shifts.firstIndex { $0.id == kind } ?? shifts.count) + 1
+        setShift(next < shifts.count ? Shift(kind: shifts[next].id) : nil, person, day)
+    }
+
+    /// Takes a shift away. This and later weeks lose it; earlier weeks keep its hours.
+    func removeShift(_ type: ShiftType) {
+        guard data.settings.shifts.count > 1 else { return }
+        var changed = data
+        changed.settings.removeShift(type.id)
+        let thisWeek = Week.key(Week.monday(of: Date()))
+        for (key, week) in data.rotas {
+            for (day, shifts) in week.days {
+                for (person, shift) in shifts where shift.kind == type.id {
+                    let kept = Shift(kind: type.id, custom: shift.custom ?? type.span)
+                    changed.rotas[key]?.set(key >= thisWeek ? nil : kept, person, day)
+                }
+            }
+        }
+        data = changed
     }
 
     var lastWeekRota: WeekRota? {

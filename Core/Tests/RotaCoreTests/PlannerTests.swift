@@ -8,7 +8,7 @@ final class PlannerTests: XCTestCase {
         var rota = WeekRota()
         for (person, row) in zip(people, rows) {
             for (day, letter) in row.enumerated() where letter != "-" {
-                rota.set(Shift(kind: letter == "E" ? .early : .late), person.id, day)
+                rota.set(Shift(kind: letter == "E" ? "early" : "late"), person.id, day)
             }
         }
         return rota
@@ -78,7 +78,7 @@ final class PlannerTests: XCTestCase {
         settings.breakMinutes = 45
         settings.tasks[0].minutes = 15
         var rota = rota(week)
-        rota.set(Shift(kind: .early, custom: TimeSpan(start: 9 * 60 + 15, end: 13 * 60)), people[0].id, 0)
+        rota.set(Shift(kind: "early", custom: TimeSpan(start: 9 * 60 + 15, end: 13 * 60)), people[0].id, 0)
         let plan = Planner.plan(settings: settings, people: people, rota: rota, seed: 5, rounds: 20_000)
         check(plan)
         let short = plan.days[0].people.first { $0.personID == people[0].id }!
@@ -150,15 +150,53 @@ final class PlannerTests: XCTestCase {
         XCTAssertLessThanOrEqual(plan.days.map(mostAway).max()!, 1)
     }
 
+    func testFourShifts() {
+        var settings = Settings()
+        settings.shifts.insert(ShiftType(id: "middle", name: "Middle", span: TimeSpan(start: 10 * 60, end: 18 * 60)), at: 1)
+        settings.shifts.append(ShiftType(id: "short", name: "Late 2", span: TimeSpan(start: 15 * 60, end: 20 * 60)))
+        settings.backOfficeWeek = 4 * 60
+        settings.tasks += [
+            DailyTask(name: "Window", shifts: ["middle"], start: 10 * 60, minutes: 30),
+            DailyTask(name: "Bins", shifts: ["late", "short"], start: nil, minutes: 15),
+            DailyTask(name: "Mail"),
+        ]
+        var rota = rota(week)
+        let extra = [(0, 4), (1, 2), (2, 1), (3, 3), (4, 0), (5, 2)]
+        for (index, (person, day)) in extra.enumerated() {
+            rota.set(Shift(kind: index % 2 == 0 ? "middle" : "short"), people[person].id, day)
+        }
+        let plan = Planner.plan(settings: settings, people: people, rota: rota, seed: 1)
+        for day in plan.days {
+            for task in settings.tasks {
+                let owners = day.people.filter { $0.taskIDs.contains(task.id) }
+                let canBeDone = day.people.contains { task.suits($0.kind) }
+                XCTAssertEqual(owners.count, canBeDone ? 1 : 0, "\(task.name) on day \(day.day)")
+                XCTAssertTrue(owners.allSatisfy { task.suits($0.kind) })
+            }
+            for problem in day.problems {
+                guard case .task("Window", _) = problem else { XCTFail(problem.text); continue }
+            }
+        }
+        XCTAssertEqual(people.map { Totals.by(person: plan.days)[$0.id]!.backOfficeMinutes }, people.map { _ in 240 })
+        XCTAssertEqual(settings.shifts.map { $0.shortTitle(among: settings.shifts) }, ["E", "M", "Lat", "L2"])
+
+        settings.removeShift("middle")
+        XCTAssertFalse(settings.tasks.contains { $0.name == "Window" }, "a task no shift can get is removed")
+        settings.removeShift("short")
+        XCTAssertEqual(settings.tasks.first { $0.name == "Bins" }?.shifts, ["late"])
+        settings.removeShift("early"); settings.removeShift("late")
+        XCTAssertEqual(settings.shifts.count, 1)
+    }
+
     /// Tasks may leave out the start, the length or both.
     func testTasksWithoutTimes() {
         var settings = Settings()
         settings.tasks = [
-            DailyTask(name: "Mail", kind: .early, start: nil, minutes: nil),
-            DailyTask(name: "Alarm", kind: .early, start: 12 * 60, minutes: nil),
-            DailyTask(name: "Shelves", kind: .early, start: nil, minutes: 45),
-            DailyTask(name: "Cash up", kind: .late, start: 19 * 60, minutes: 30),
-            DailyTask(name: "Bins", kind: .late, start: nil, minutes: 30),
+            DailyTask(name: "Mail", shifts: ["early"], start: nil, minutes: nil),
+            DailyTask(name: "Alarm", shifts: ["early"], start: 12 * 60, minutes: nil),
+            DailyTask(name: "Shelves", shifts: ["early"], start: nil, minutes: 45),
+            DailyTask(name: "Cash up", shifts: ["late"], start: 19 * 60, minutes: 30),
+            DailyTask(name: "Bins", shifts: ["late"], start: nil, minutes: 30),
         ]
         for seed in UInt64(1)...3 {
             let plan = Planner.plan(settings: settings, people: people, rota: rota(week), seed: seed)
@@ -168,7 +206,7 @@ final class PlannerTests: XCTestCase {
                 for task in settings.tasks {
                     let owners = day.people.filter { $0.taskIDs.contains(task.id) }
                     XCTAssertEqual(owners.count, 1, task.name)
-                    XCTAssertEqual(owners.first?.kind, task.kind)
+                    XCTAssertTrue(task.suits(owners.first!.kind))
                     let block = owners.first?.blocks.first { $0.taskID == task.id }
                     XCTAssertEqual(block?.span.minutes, task.minutes, task.name)
                 }
@@ -200,11 +238,21 @@ final class PlannerTests: XCTestCase {
         XCTAssertEqual(try JSONDecoder().decode(DailyTask.self, from: Data(old.utf8)).start, 480)
         // Version 1.0 settings lack the weekly back office keys.
         var saved = try JSONSerialization.jsonObject(with: JSONEncoder().encode(Settings())) as! [String: Any]
+        saved["shifts"] = nil
+        saved["early"] = ["start": 420, "end": 900]
+        saved["late"] = ["start": 720, "end": 1200]
         saved["backOfficeWeek"] = nil
         saved["backOfficeWeekByPerson"] = nil
         let settings = try JSONDecoder().decode(Settings.self, from: JSONSerialization.data(withJSONObject: saved))
         XCTAssertNil(settings.backOfficeWeek)
         XCTAssertEqual(settings.tasks.count, 6)
+        XCTAssertEqual(settings.shifts.map(\.id), ["early", "late"])
+        XCTAssertEqual(settings.shifts[0].span, TimeSpan(start: 420, end: 900))
+        let task1 = try JSONDecoder().decode(DailyTask.self, from: Data(old.utf8))
+        XCTAssertEqual(task1.shifts, ["early"])
+        // Rotas and version 1.0 and 1.1 plans name the shift the same way as now.
+        let shift = try JSONDecoder().decode(Shift.self, from: Data("{\"kind\":\"late\"}".utf8))
+        XCTAssertEqual(settings.hours(shift).start, 720)
     }
 
     /// Every text passed to `tr` in the app must have a German version with the same gaps.
@@ -242,7 +290,7 @@ final class PlannerTests: XCTestCase {
         }
         Language.current = .german
         XCTAssertEqual(tr("{} of {}", "1", "4"), "1 von 4")
-        XCTAssertEqual(ShiftKind.early.title, "Früh")
+        XCTAssertEqual(Settings().shifts[0].title, "Früh")
     }
 
     func testExcelFile() throws {
@@ -251,7 +299,7 @@ final class PlannerTests: XCTestCase {
         var staff = people
         staff[0].name = "Zoë & <Sam>"
         var settings = Settings()
-        settings.tasks.append(DailyTask(name: "Filialmail checken", kind: .early, start: nil, minutes: nil))
+        settings.tasks.append(DailyTask(name: "Filialmail checken", shifts: ["early"], start: nil, minutes: nil))
         let plan = Planner.plan(settings: settings, people: staff, rota: rota(week), seed: 1)
         Language.current = .german
         for layout in ExportLayout.allCases {

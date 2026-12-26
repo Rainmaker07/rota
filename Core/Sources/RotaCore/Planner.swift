@@ -42,7 +42,7 @@ struct Planner {
 
     private struct Worker {
         var person: Person
-        var kind: ShiftKind
+        var kind: ShiftID
         var hours: TimeSpan
         var slots: Range<Int>
         var slotState: [UInt8]
@@ -153,7 +153,7 @@ struct Planner {
         // Tasks with a fixed time go first, each to whoever has the fewest so far today.
         var given = [Int](repeating: 0, count: workers.count)
         func place(_ t: Int) {
-            let able = workers.indices.filter { workers[$0].kind == settings.tasks[t].kind }
+            let able = workers.indices.filter { settings.tasks[t].suits(workers[$0].kind) }
                 .shuffled(using: &random)
                 .sorted { given[$0] < given[$1] }
             for w in able where give(&day, t, to: w, &random) {
@@ -329,7 +329,7 @@ struct Planner {
     /// Gives a task to someone else, or swaps two people's tasks.
     private func moveTask<R: RandomNumberGenerator>(_ day: inout Day, _ random: inout R) -> Bool {
         guard let t = settings.tasks.indices.randomElement(using: &random) else { return false }
-        let able = day.workers.indices.filter { day.workers[$0].kind == settings.tasks[t].kind }
+        let able = day.workers.indices.filter { settings.tasks[t].suits(day.workers[$0].kind) }
         guard let to = able.randomElement(using: &random), to != day.taskWorker[t] || settings.tasks[t].start == nil else { return false }
         let from = day.taskWorker[t]
         var touched = Set(day.taskSlots[t])
@@ -358,6 +358,7 @@ struct Planner {
     /// Gives a task to someone if it fits their day, picking a time when the task has none.
     private func give<R: RandomNumberGenerator>(_ day: inout Day, _ t: Int, to w: Int, _ random: inout R) -> Bool {
         let item = settings.tasks[t], worker = day.workers[w]
+        guard item.suits(worker.kind) else { return false }
         func isOpen(_ slot: Int) -> Bool {
             worker.slotState[slot] == Self.free || worker.slotState[slot] == Self.customers
         }
@@ -478,8 +479,8 @@ struct Planner {
 
     private func tally(_ day: Day, _ ids: [UUID]) -> [Tally] {
         var result = [Tally](repeating: emptyTally(), count: ids.count)
-        var staff: [ShiftKind: Double] = [:]
-        for worker in day.workers { staff[worker.kind, default: 0] += 1 }
+        /// How many people could have been given each task.
+        let able = settings.tasks.map { item in Double(day.workers.filter { item.suits($0.kind) }.count) }
         for (w, worker) in day.workers.enumerated() {
             guard let p = ids.firstIndex(of: worker.person.id) else { continue }
             result[p].worked = Double(workingSlots(worker))
@@ -493,8 +494,8 @@ struct Planner {
             }
             for (t, item) in settings.tasks.enumerated() {
                 if day.taskWorker[t] == w { result[p].tasks[t] = 1 }
-                if item.kind == worker.kind, day.taskWorker[t] != nil {
-                    result[p].fairTasks[t] = 1 / staff[worker.kind]!
+                if item.suits(worker.kind), day.taskWorker[t] != nil {
+                    result[p].fairTasks[t] = 1 / able[t]
                 }
             }
         }
@@ -514,12 +515,11 @@ struct Planner {
                     result[p].middle += position == .middle ? 1 : 0
                     result[p].offset += Double(abs(offset)) / Double(slotMinutes)
                 }
-                let sameShift = Double(day.people.filter { $0.kind == entry.kind }.count)
                 for (t, item) in settings.tasks.enumerated() {
                     if entry.taskIDs.contains(item.id) { result[p].tasks[t] += 1 }
-                    if item.kind == entry.kind,
+                    if item.suits(entry.kind),
                        day.people.contains(where: { $0.taskIDs.contains(item.id) }) {
-                        result[p].fairTasks[t] += 1 / sameShift
+                        result[p].fairTasks[t] += 1 / Double(day.people.filter { item.suits($0.kind) }.count)
                     }
                 }
             }

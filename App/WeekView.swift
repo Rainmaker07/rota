@@ -12,14 +12,15 @@ struct WeekView: View {
                 VStack(alignment: .leading, spacing: 6) {
                     if store.data.people.isEmpty {
                         ContentUnavailableView(tr("Add your team"), systemImage: "person.2",
-                                               description: Text(tr("Add each person once. Then set who works early or late.")))
+                                               description: Text(tr("Add each person once. Then set who works which shift.")))
                             .padding(.vertical, 40)
                     } else {
-                        Text(tr("Tap a day to switch early, late or off. Hold for other hours."))
+                        Text(tr(opensMenu ? "Tap a day to choose a shift or other hours." : "Tap a day to switch shift. Hold for other hours."))
                             .foregroundStyle(.secondary)
                             .padding(.bottom, 8)
                         header
                         ForEach(store.data.people) { row($0) }
+                        legend
                     }
                     Button(tr("Add a person")) { newName = ""; addsPerson = true }
                         .fontWeight(.semibold)
@@ -75,19 +76,48 @@ struct WeekView: View {
         }
     }
 
+    /// Tapping through more than three shifts takes too long, so a tap lists them instead.
+    private var opensMenu: Bool { store.data.settings.shifts.count > 3 }
+
+    private var legend: some View {
+        VStack(alignment: .leading, spacing: 6) {
+            ForEach(Array(store.data.settings.shifts.enumerated()), id: \.element.id) { index, type in
+                HStack(spacing: 8) {
+                    RoundedRectangle(cornerRadius: 4).fill(Palette.shift(index).fill).frame(width: 16, height: 16)
+                    Text(type.title)
+                    Text(type.span.text).foregroundStyle(.secondary)
+                }
+                .font(.footnote)
+            }
+        }
+        .padding(.top, 10)
+    }
+
     private func cell(_ person: Person, _ day: Int) -> some View {
         let shift = store.rota.shift(person.id, day)
-        return Button { store.cycleShift(person, day) } label: {
-            ShiftLabel(shift: shift, compact: store.openDays.count > 5)
+        let settings = store.data.settings
+        let label = ShiftLabel(shift: shift, settings: settings, compact: store.openDays.count > 5)
+        return Group {
+            if opensMenu {
+                Menu { choices(person, day, shift) } label: { label }
+            } else {
+                Button { store.cycleShift(person, day) } label: { label }
+                    .contextMenu { choices(person, day, shift) }
+            }
         }
         .buttonStyle(.plain)
         .accessibilityLabel("\(person.name), \(Week.names[day])")
-        .accessibilityValue(shift.map { "\($0.kind.title), \(store.data.settings.hours($0).text)" } ?? tr("Off"))
-        .contextMenu {
-            Button(tr("Early {}", store.data.settings.early.text)) { store.setShift(Shift(kind: .early), person, day) }
-            Button(tr("Late {}", store.data.settings.late.text)) { store.setShift(Shift(kind: .late), person, day) }
-            Button(tr("Off")) { store.setShift(nil, person, day) }
-            Button(tr("Other hours…")) { editing = ShiftEdit(person: person, day: day, shift: shift ?? Shift(kind: .early)) }
+        .accessibilityValue(shift.map { "\(settings.type($0.kind)?.title ?? ""), \(settings.hours($0).text)" } ?? tr("Off"))
+    }
+
+    @ViewBuilder private func choices(_ person: Person, _ day: Int, _ shift: Shift?) -> some View {
+        ForEach(store.data.settings.shifts) { type in
+            Button("\(type.title) \(type.span.text)") { store.setShift(Shift(kind: type.id), person, day) }
+        }
+        Button(tr("Off")) { store.setShift(nil, person, day) }
+        Button(tr("Other hours…")) {
+            let usual = Shift(kind: store.data.settings.shifts.first?.id ?? "")
+            editing = ShiftEdit(person: person, day: day, shift: shift ?? usual)
         }
     }
 
@@ -120,22 +150,33 @@ struct WeekView: View {
 
 private struct ShiftLabel: View {
     let shift: Shift?
+    let settings: Settings
     let compact: Bool
+
+    private var type: ShiftType? { shift.flatMap { settings.type($0.kind) } }
+
+    private var colors: (fill: Color, text: Color)? {
+        guard let shift else { return nil }
+        guard let index = settings.shifts.firstIndex(where: { $0.id == shift.kind }) else {
+            // The shift was removed, but this earlier week still shows its hours.
+            return (Color(.secondarySystemBackground), .primary)
+        }
+        return Palette.shift(index)
+    }
 
     var body: some View {
         content
-            .font(.subheadline.weight(.semibold))
-            .lineLimit(2)
             .minimumScaleFactor(0.6)
             .multilineTextAlignment(.center)
+            .padding(.horizontal, 2)
             .frame(maxWidth: .infinity, minHeight: 44, maxHeight: 44)
-            .foregroundStyle(shift?.kind == .late ? Color.white : shift == nil ? Color.secondary : Color.primary)
+            .foregroundStyle(colors?.text ?? Color.secondary)
             .background {
                 let shape = RoundedRectangle(cornerRadius: 10)
-                switch shift?.kind {
-                case .early: shape.fill(Palette.office)
-                case .late: shape.fill(Palette.blue)
-                case nil: shape.strokeBorder(.tertiary, style: StrokeStyle(lineWidth: 1, dash: [4, 3]))
+                if let colors {
+                    shape.fill(colors.fill)
+                } else {
+                    shape.strokeBorder(.tertiary, style: StrokeStyle(lineWidth: 1, dash: [4, 3]))
                 }
             }
             .contentShape(Rectangle())
@@ -143,11 +184,13 @@ private struct ShiftLabel: View {
 
     @ViewBuilder private var content: some View {
         if let custom = shift?.custom {
-            Text("\(clock(custom.start))\n\(clock(custom.end))").font(.caption.weight(.semibold))
-        } else if let shift {
-            Text(compact ? String(shift.kind.title.prefix(1)) : shift.kind.title)
+            Text("\(clock(custom.start))\n\(clock(custom.end))").font(.caption.weight(.semibold)).lineLimit(2)
+        } else if let type {
+            Text(compact ? type.shortTitle(among: settings.shifts) : type.title)
+                .font(.subheadline.weight(.semibold))
+                .lineLimit(type.title.contains(" ") ? 2 : 1)
         } else {
-            Text(compact ? "–" : tr("Off"))
+            Text(compact ? "–" : tr("Off")).font(.subheadline.weight(.semibold)).lineLimit(1)
         }
     }
 }
@@ -163,7 +206,7 @@ private struct ShiftEditor: View {
     @EnvironmentObject private var store: Store
     @Environment(\.dismiss) private var dismiss
     let edit: ShiftEdit
-    @State private var kind = ShiftKind.early
+    @State private var kind: ShiftID = ""
     @State private var span = TimeSpan(start: 0, end: 0)
 
     var body: some View {
@@ -171,12 +214,11 @@ private struct ShiftEditor: View {
             Form {
                 Section {
                     Picker(tr("Shift"), selection: $kind) {
-                        ForEach(ShiftKind.allCases, id: \.self) { Text($0.title).tag($0) }
+                        ForEach(store.data.settings.shifts) { Text($0.title).tag($0.id) }
                     }
-                    .pickerStyle(.segmented)
                     SpanRows(span: $span)
                 } footer: {
-                    Text(tr("Early or late decides which tasks they can get."))
+                    Text(tr("The shift decides which tasks they can get."))
                 }
             }
             .navigationTitle("\(edit.person.name), \(Week.names[edit.day])")
@@ -193,7 +235,8 @@ private struct ShiftEditor: View {
         }
         .presentationDetents([.medium])
         .onAppear {
-            kind = edit.shift.kind
+            let shifts = store.data.settings.shifts
+            kind = shifts.contains { $0.id == edit.shift.kind } ? edit.shift.kind : shifts.first?.id ?? ""
             span = store.data.settings.hours(edit.shift)
         }
     }

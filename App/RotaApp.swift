@@ -54,6 +54,16 @@ enum Palette {
         }
     }
 
+    /// Shifts are coloured by their place in the list, starting again after six.
+    static func shift(_ index: Int) -> (fill: Color, text: Color) {
+        let choices: [(Color, Color)] = [
+            (office, .primary), (blue, .white), (Color(red: 0.62, green: 0.87, blue: 0.80), ink),
+            (Color(red: 0.42, green: 0.20, blue: 0.55), .white), (Color(red: 1, green: 0.80, blue: 0.55), ink),
+            (Color(red: 0.05, green: 0.40, blue: 0.40), .white),
+        ]
+        return choices[index % choices.count]
+    }
+
     private static func dynamic(light: Int, dark: Int) -> Color {
         Color(UIColor { trait in
             let hex = trait.userInterfaceStyle == .dark ? dark : light

@@ -51,19 +51,20 @@ let german: [String: String] = [
     "Your last change could not be saved. {}": "Deine letzte Änderung konnte nicht gesichert werden. {}",
     // Week
     "Add your team": "Team hinzufügen",
-    "Add each person once. Then set who works early or late.":
-        "Füge jede Person einmal hinzu. Lege dann fest, wer früh oder spät arbeitet.",
-    "Tap a day to switch early, late or off. Hold for other hours.":
-        "Tippe auf einen Tag für Früh, Spät oder Frei. Gedrückt halten für andere Zeiten.",
+    "Add each person once. Then set who works which shift.":
+        "Füge jede Person einmal hinzu. Lege dann fest, wer welche Schicht arbeitet.",
+    "Tap a day to switch shift. Hold for other hours.":
+        "Tippe auf einen Tag, um die Schicht zu wechseln. Gedrückt halten für andere Zeiten.",
     "Add a person": "Person hinzufügen",
     "Previous week": "Vorherige Woche", "Next week": "Nächste Woche", "Copy last week": "Letzte Woche kopieren",
-    "Early {}": "Früh {}", "Late {}": "Spät {}", "Other hours…": "Andere Zeiten …",
+    "Tap a day to choose a shift or other hours.": "Tippe auf einen Tag, um eine Schicht oder andere Zeiten zu wählen.",
+    "Other hours…": "Andere Zeiten …",
     "Planning…": "Wird geplant …", "Run the plan": "Plan erstellen", "Run again": "Neu erstellen",
     "Nothing is planned until you tap Run.": "Erst wenn du tippst, wird geplant.",
     "Something changed since the last run.": "Seit dem letzten Plan hat sich etwas geändert.",
     "This week is planned.": "Diese Woche ist geplant.",
     "Shift": "Schicht",
-    "Early or late decides which tasks they can get.": "Früh oder Spät bestimmt, welche Aufgaben möglich sind.",
+    "The shift decides which tasks they can get.": "Die Schicht bestimmt, welche Aufgaben möglich sind.",
     // Day
     "The week or set-up changed since this plan. Run it again from Week.":
         "Woche oder Einstellungen wurden seit diesem Plan geändert. Erstelle ihn unter „Woche“ neu.",
@@ -86,9 +87,14 @@ let german: [String: String] = [
     "Middle\nbreaks": "Pausen\nmittig", "{} of {}": "{} von {}",
     // Set-up
     "Language": "Sprache",
-    "Usual hours": "Übliche Zeiten", "Early shift": "Frühschicht", "Late shift": "Spätschicht", "Open days": "Geöffnete Tage",
-    "Early tasks": "Aufgaben früh", "Late tasks": "Aufgaben spät",
-    "Add early task": "Aufgabe früh hinzufügen", "Add late task": "Aufgabe spät hinzufügen",
+    "Shifts": "Schichten", "Add a shift": "Schicht hinzufügen", "New shift": "Neue Schicht", "Shift name": "Name der Schicht",
+    "Remove this shift?": "Diese Schicht entfernen?",
+    "People on {} become free this week and later. Tasks that only {} can get are removed too.":
+        "Wer {} arbeitet, hat diese und spätere Wochen frei. Aufgaben, die nur {} bekommt, werden auch entfernt.",
+    "Who can get it": "Wer sie bekommen kann", "Every shift": "Jede Schicht",
+    "Choose one or more shifts, or every shift.": "Wähle eine oder mehrere Schichten oder jede Schicht.",
+    "Open days": "Geöffnete Tage",
+    "Add a task": "Aufgabe hinzufügen",
     "Customer times": "Kundenzeiten", "Add customer time": "Kundenzeit hinzufügen",
     "At least this many people are with customers in these times.": "Mindestens so viele Personen sind in diesen Zeiten bei Kunden.",
     "Back office times": "Backoffice-Zeiten", "Add back office time": "Backoffice-Zeit hinzufügen",
