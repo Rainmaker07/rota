@@ -20,6 +20,7 @@ struct WeekView: View {
                                                description: Text(tr("Add each person once. Then set who works which shift.")))
                             .padding(.vertical, 40)
                     } else {
+                        eventRow
                         header
                         ForEach(store.data.people) { person in
                             WeekRow(person: person, isStacked: isStacked,
@@ -79,6 +80,32 @@ struct WeekView: View {
         }
     }
 
+    /// Tick the days with an event, so that the tasks for those days get done.
+    private var eventRow: some View {
+        VStack(alignment: .leading, spacing: 2) {
+            if isStacked { Text("EVT").font(.footnote.weight(.semibold)) }
+            HStack(spacing: 6) {
+                if !isStacked {
+                    Text("EVT").font(.footnote.weight(.semibold)).frame(width: WeekRow.nameWidth, alignment: .leading)
+                }
+                ForEach(store.openDays, id: \.self) { day in
+                    let isOn = store.rota.events.contains(day)
+                    Button { store.toggleEvent(day) } label: {
+                        Image(systemName: isOn ? "checkmark.square.fill" : "square")
+                            .font(.title3)
+                            .foregroundStyle(isOn ? Palette.blue : Color.secondary)
+                            .frame(maxWidth: .infinity, minHeight: 44)
+                            .contentShape(Rectangle())
+                    }
+                    .buttonStyle(.plain)
+                    .accessibilityLabel(tr("Event on {}", Week.names[day]))
+                    .accessibilityAddTraits(isOn ? .isSelected : [])
+                }
+            }
+        }
+        .padding(.top, 8)
+    }
+
     private var header: some View {
         HStack(spacing: 6) {
             if !isStacked { Color.clear.frame(width: WeekRow.nameWidth, height: 1) }
@@ -93,7 +120,6 @@ struct WeekView: View {
                 .frame(maxWidth: .infinity)
             }
         }
-        .padding(.top, 8)
     }
 }
 

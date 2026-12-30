@@ -136,6 +136,8 @@ struct DayPlan: Codable, Hashable {
     var day: Int
     var people: [PersonDay]
     var problems: [Problem]
+    /// Set when the day had an event (EVT), so that changes by hand still know which tasks it needs.
+    var event: Bool?
 }
 
 extension DayPlan {
@@ -143,6 +145,7 @@ extension DayPlan {
         let values = try decoder.container(keyedBy: CodingKeys.self)
         day = try values.decode(Int.self, forKey: .day)
         people = try values.decode([PersonDay].self, forKey: .people)
+        event = try values.decodeIfPresent(Bool.self, forKey: .event)
         if let texts = try? values.decode([String].self, forKey: .problems) {
             problems = texts.map(Problem.saved)
         } else {
@@ -251,7 +254,7 @@ extension DayPlan {
             result.append(.noBreak(person.name))
         }
         let done = Set(people.flatMap(\.taskIDs))
-        for task in settings.tasks where task.isDone(on: day) && !done.contains(task.id) {
+        for task in settings.tasks where task.isDone(on: day, isEvent: event == true) && !done.contains(task.id) {
             result.append(.task(task.name, task.start))
         }
         return result

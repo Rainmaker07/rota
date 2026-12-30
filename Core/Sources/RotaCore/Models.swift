@@ -73,6 +73,8 @@ struct DailyTask: Codable, Identifiable, Hashable {
     var shifts: Set<ShiftID> = []
     /// The days it is done, 0 for Monday. Empty means every open day.
     var days: Set<Int> = []
+    /// Only done on days with an event (EVT), such as a book release.
+    var eventOnly = false
     /// People who can't do this task. Kept this way round so that new people can do it.
     var excluded: Set<UUID> = []
     /// Nil lets the planner choose when.
@@ -82,7 +84,7 @@ struct DailyTask: Codable, Identifiable, Hashable {
 
     func suits(_ shift: ShiftID) -> Bool { shifts.isEmpty || shifts.contains(shift) }
     func suits(_ shift: ShiftID, _ person: UUID) -> Bool { suits(shift) && !excluded.contains(person) }
-    func isDone(on day: Int) -> Bool { days.isEmpty || days.contains(day) }
+    func isDone(on day: Int, isEvent: Bool) -> Bool { (days.isEmpty || days.contains(day)) && (isEvent || !eventOnly) }
 }
 
 extension DailyTask {
@@ -96,6 +98,7 @@ extension DailyTask {
         start = try values.decodeIfPresent(Int.self, forKey: .start)
         minutes = try values.decodeIfPresent(Int.self, forKey: .minutes)
         days = try values.read(.days, or: [])
+        eventOnly = try values.read(.eventOnly, or: false)
         excluded = try values.read(.excluded, or: [])
         if let saved = try values.decodeIfPresent(Set<ShiftID>.self, forKey: .shifts) {
             shifts = saved
@@ -226,8 +229,10 @@ extension Settings {
 struct WeekRota: Codable, Hashable {
     var days: [Int: [UUID: Shift]] = [:]
     var absences: [Int: [UUID: Absence]] = [:]
+    /// Days with an event (EVT), which need the tasks that are only done then.
+    var events: Set<Int> = []
 
-    var isEmpty: Bool { days.isEmpty && absences.isEmpty }
+    var isEmpty: Bool { days.isEmpty && absences.isEmpty && events.isEmpty }
 
     func shift(_ person: UUID, _ day: Int) -> Shift? { days[day]?[person] }
     func absence(_ person: UUID, _ day: Int) -> Absence? { absences[day]?[person] }
@@ -248,7 +253,8 @@ struct WeekRota: Codable, Hashable {
     /// Only the open days from `first` on, which is what a plan depends on.
     func planned(from first: Int, openDays: Set<Int>) -> WeekRota {
         func matters(_ day: Int) -> Bool { day >= first && openDays.contains(day) }
-        return WeekRota(days: days.filter { matters($0.key) }, absences: absences.filter { matters($0.key) })
+        return WeekRota(days: days.filter { matters($0.key) }, absences: absences.filter { matters($0.key) },
+                        events: events.filter(matters))
     }
 }
 
@@ -258,5 +264,6 @@ extension WeekRota {
         let values = try decoder.container(keyedBy: CodingKeys.self)
         days = try values.decode([Int: [UUID: Shift]].self, forKey: .days)
         absences = try values.read(.absences, or: [:])
+        events = try values.read(.events, or: [])
     }
 }

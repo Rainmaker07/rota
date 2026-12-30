@@ -195,4 +195,8 @@ let german: [String: String] = [
     "People who can do it": "Wer sie machen kann",
     "New people can do every task until you change it here.":
         "Neue Personen können jede Aufgabe machen, bis du es hier änderst.",
+    // Events
+    "Event on {}": "Ereignis am {}", "Only on EVT days": "Nur an EVT-Tagen",
+    "For an event such as a book release. Tick EVT above that day in Week.":
+        "Für ein Ereignis wie eine Buchneuerscheinung. Hake unter „Woche“ EVT über dem Tag an.",
 ]

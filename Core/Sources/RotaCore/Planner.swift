@@ -128,14 +128,14 @@ struct Planner {
         /// From the first person's start to the last person's end.
         let window: Range<Int>
 
-        init(index: Int, workers: [Worker], settings: Settings, officeNeed: [Int], officeFrom: Int) {
+        init(index: Int, isEvent: Bool, workers: [Worker], settings: Settings, officeNeed: [Int], officeFrom: Int) {
             self.index = index
             self.workers = workers
             self.officeNeed = officeNeed
             able = settings.tasks.map { task in
-                task.isDone(on: index) ? workers.indices.filter { task.suits(workers[$0].kind, workers[$0].person.id) } : nil
+                task.isDone(on: index, isEvent: isEvent) ? workers.indices.filter { task.suits(workers[$0].kind, workers[$0].person.id) } : nil
             }
-            tasks = settings.tasks.indices.filter { settings.tasks[$0].isDone(on: index) }
+            tasks = settings.tasks.indices.filter { settings.tasks[$0].isDone(on: index, isEvent: isEvent) }
             atWork = (0..<slotsPerDay).map { slot in workers.filter { $0.slots.contains(slot) }.count }
             fullHouse = atWork[officeFrom...].max() ?? 0
             window = (workers.map(\.slots.lowerBound).min() ?? 0)..<(workers.map(\.slots.upperBound).max() ?? 0)
@@ -259,7 +259,7 @@ struct Planner {
                 Turn(slots: $0..<min(all.upperBound, $0 + Self.turnSlots), people: time.people)
             }
         }
-        let facts = Facts(index: index, workers: workers, settings: settings, officeNeed: officeNeed, officeFrom: officeFrom)
+        let facts = Facts(index: index, isEvent: rota.events.contains(index), workers: workers, settings: settings, officeNeed: officeNeed, officeFrom: officeFrom)
         var day = Day(facts: facts, state: Array(repeating: .away, count: workers.count * slotsPerDay),
                       breakStart: Array(repeating: nil, count: workers.count), turns: turns,
                       taskWorker: Array(repeating: nil, count: settings.tasks.count),
@@ -388,7 +388,8 @@ struct Planner {
         let order = entries.enumerated().sorted {
             ($0.element.hours.start, $0.element.hours.end, $0.offset) < ($1.element.hours.start, $1.element.hours.end, $1.offset)
         }.map(\.element)
-        var plan = DayPlan(day: day.facts.index, people: order, problems: [])
+        var plan = DayPlan(day: day.facts.index, people: order, problems: [],
+                           event: rota.events.contains(day.facts.index) ? true : nil)
         plan.problems = plan.findProblems(settings)
         return plan
     }

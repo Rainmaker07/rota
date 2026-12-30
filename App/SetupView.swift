@@ -207,6 +207,7 @@ private struct TasksPage: View {
             : store.data.settings.shifts.filter { task.shifts.contains($0.id) }.map(\.title).joined(separator: ", ")
         var parts = [shifts]
         if !task.days.isEmpty { parts.append(daysText(task.days)) }
+        if task.eventOnly { parts.append("EVT") }
         if !task.excluded.isEmpty { parts.append(people(store.data.people.filter { !task.excluded.contains($0.id) }.count)) }
         return parts.joined(separator: " · ")
     }

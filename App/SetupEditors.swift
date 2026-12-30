@@ -236,6 +236,11 @@ struct TaskEditor: View {
                         chosen: $task.shifts)
             }
             DayChoices(days: $task.days)
+            Section {
+                Toggle(tr("Only on EVT days"), isOn: $task.eventOnly)
+            } footer: {
+                Text(tr("For an event such as a book release. Tick EVT above that day in Week."))
+            }
             peopleSection
         }
         .navigationTitle(name.isEmpty ? tr("New task") : name)

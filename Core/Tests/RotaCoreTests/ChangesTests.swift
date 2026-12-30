@@ -210,6 +210,33 @@ final class ChangesTests: XCTestCase {
         XCTAssertTrue(try JSONDecoder().decode(WeekRota.self, from: Data(#"{"days":{}}"#.utf8)).isEmpty)
     }
 
+    func testEventTasksOnlyOnEventDays() throws {
+        var settings = Settings()
+        var task = DailyTask(name: "Release table", shifts: ["early"], start: nil, minutes: 60)
+        task.eventOnly = true
+        settings.tasks.append(task)
+        var rota = rota
+        let plain = Planner.plan(settings: settings, people: people, rota: rota, seed: 1)
+        XCTAssertFalse(plain.days.contains { $0.people.contains { $0.taskIDs.contains(task.id) } })
+        XCTAssertEqual(plain.days.flatMap(\.problems), [])
+        rota.events = [1, 3]
+        XCTAssertTrue(plain.isOutOfDate(rota: rota, settings: settings, from: 0))
+        XCTAssertFalse(plain.isOutOfDate(rota: rota, settings: settings, from: 4))
+        let plan = Planner.plan(settings: settings, people: people, rota: rota, previous: plain, seed: 1)
+        for day in plan.days {
+            checkBlocks(day)
+            XCTAssertEqual(day.people.filter { $0.taskIDs.contains(task.id) }.count, rota.events.contains(day.day) ? 1 : 0)
+            XCTAssertEqual(day.problems, [])
+            XCTAssertEqual(day.findProblems(settings), [])
+        }
+        // An event day with nobody to do it says so, also after being saved.
+        var empty = plan.days[1]
+        for index in empty.people.indices { empty.people[index].blocks.removeAll { $0.taskID == task.id } }
+        XCTAssertTrue(empty.findProblems(settings).contains(.task("Release table", nil)))
+        XCTAssertEqual(try JSONDecoder().decode(WeekPlan.self, from: JSONEncoder().encode(plan)), plan)
+        XCTAssertEqual(try JSONDecoder().decode(WeekRota.self, from: JSONEncoder().encode(rota)), rota)
+    }
+
     /// Version 1.2 saved the same things without the newer keys.
     func testOpensVersionTwelveData() throws {
         var settings = Settings()
@@ -217,7 +244,7 @@ final class ChangesTests: XCTestCase {
         settings.backOfficeWeekByPerson[people[0].id] = 60
         settings.tasks.append(DailyTask(name: "Mail"))
         let plan = Planner.plan(settings: settings, people: people, rota: rota, seed: 1, rounds: 1_000)
-        let new: Set = ["absences", "excluded", "fullWeekDays", "checksWorkingTime", "locked", "usual"]
+        let new: Set = ["absences", "excluded", "fullWeekDays", "checksWorkingTime", "locked", "usual", "events", "event", "eventOnly"]
         func strip(_ value: Any) -> Any {
             if let list = value as? [Any] { return list.map(strip) }
             guard var object = value as? [String: Any] else { return value }

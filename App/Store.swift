@@ -215,6 +215,10 @@ final class Store: ObservableObject {
         if week != rota { data.rotas[weekKey] = week }
     }
 
+    func toggleEvent(_ day: Int) {
+        changeRota { $0.events.formSymmetricDifference([day]) }
+    }
+
     func setShift(_ shift: Shift?, _ person: Person, _ day: Int) {
         changeRota { $0.set(shift, person.id, day) }
     }
