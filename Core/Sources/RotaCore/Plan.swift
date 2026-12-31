@@ -26,7 +26,7 @@ struct Block: Codable, Hashable {
     var locked: Bool?
 
     var isLocked: Bool { locked == true }
-    var title: String { label ?? activity.title }
+    var title: String { label.map(taskName) ?? activity.title }
 }
 
 /// A task that has no time set aside for it, so it is not one of the day's blocks.
@@ -38,7 +38,7 @@ struct Duty: Codable, Hashable {
 
     var isLocked: Bool { locked == true }
     /// Such as "Alarm 12:00".
-    var text: String { start.map { "\(title) \(clock($0))" } ?? title }
+    var text: String { start.map { "\(taskName(title)) \(clock($0))" } ?? taskName(title) }
 }
 
 enum BreakPosition: String, Codable, Hashable { case early, middle, late }
@@ -70,7 +70,7 @@ struct PersonDay: Codable, Hashable, Identifiable {
         return (timed + duties.map { (title: $0.title, start: $0.start) })
             .enumerated()
             .sorted { ($0.element.start ?? .max, $0.offset) < ($1.element.start ?? .max, $1.offset) }
-            .map { item in item.element.start.map { "\(item.element.title) \(clock($0))" } ?? item.element.title }
+            .map { item in item.element.start.map { "\(taskName(item.element.title)) \(clock($0))" } ?? taskName(item.element.title) }
     }
 
     /// How far the break sits from the exact middle of the shift. Negative is early.
@@ -126,7 +126,8 @@ enum Problem: Codable, Hashable {
         case .breaks(let spans): return tr("Too many people on break: {}", list(spans))
         case .away(let spans): return tr("Too many people on break or in the back office: {}", list(spans))
         case .noBreak(let name): return tr("No room for a break: {}", name)
-        case .task(let name, let start): return tr("Nobody free for {}", start.map { "\(name) \(clock($0))" } ?? name)
+        case .task(let name, let start):
+            return tr("Nobody free for {}", start.map { "\(taskName(name)) \(clock($0))" } ?? taskName(name))
         case .saved(let text): return text
         }
     }

@@ -82,6 +82,9 @@ struct DailyTask: Codable, Identifiable, Hashable {
     /// Nil sets no time aside: someone is simply given the task.
     var minutes: Int?
 
+    var title: String { taskName(name) }
+    /// Set only to days that are closed, so it is never done.
+    func isNever(openDays: Set<Int>) -> Bool { !days.isEmpty && days.isDisjoint(with: openDays) }
     func suits(_ shift: ShiftID) -> Bool { shifts.isEmpty || shifts.contains(shift) }
     func suits(_ shift: ShiftID, _ person: UUID) -> Bool { suits(shift) && !excluded.contains(person) }
     func isDone(on day: Int, isEvent: Bool) -> Bool { (days.isEmpty || days.contains(day)) && (isEvent || !eventOnly) }
@@ -115,6 +118,9 @@ struct StaffedTime: Codable, Identifiable, Hashable {
     var people: Int
     /// Nil or empty means every open day.
     var days: Set<Int>?
+
+    /// Set only to days that are closed, so it never happens.
+    func isNever(openDays: Set<Int>) -> Bool { days.map { !$0.isEmpty && $0.isDisjoint(with: openDays) } ?? false }
 
     func applies(on day: Int) -> Bool { days.map { $0.isEmpty || $0.contains(day) } ?? true }
 }

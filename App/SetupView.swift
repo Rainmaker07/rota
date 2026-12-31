@@ -14,14 +14,17 @@ struct SetupView: View {
                     page(tr("Shifts and open days"), "clock.fill", settings.shifts.map(\.title).joined(separator: ", ")) { ShiftsPage() }
                 }
                 Section {
-                    page(tr("Tasks"), "checklist", "\(settings.tasks.count)") { TasksPage() }
-                    page(tr("Customers"), "person.wave.2.fill", settings.customerTimes.first?.span.text ?? "") { CustomersPage() }
+                    page(tr("Tasks"), "checklist", "\(settings.tasks.count)",
+                         warns: settings.tasks.contains { $0.isNever(openDays: settings.openDays) }) { TasksPage() }
+                    page(tr("Customers"), "person.wave.2.fill", timesText(settings.customerTimes),
+                         warns: settings.customerTimes.contains { $0.isNever(openDays: settings.openDays) }) { CustomersPage() }
                 }
                 Section {
                     page(tr("Breaks"), "cup.and.saucer.fill",
                          settings.breakMinutes == 0 ? tr("No breaks") : tr("{} min", "\(settings.breakMinutes)")) { BreaksPage() }
                     page(tr("Back office"), "desktopcomputer",
-                         settings.backOfficeWeek.map(hoursText) ?? tr("All free time")) { OfficePage() }
+                         settings.backOfficeWeek.map(hoursText) ?? tr("All free time"),
+                         warns: settings.backOfficeTimes.contains { $0.isNever(openDays: settings.openDays) }) { OfficePage() }
                 }
                 Section(tr("Language")) {
                     Picker(tr("Language"), selection: $store.language) {
@@ -36,7 +39,12 @@ struct SetupView: View {
         }
     }
 
-    private func page<Page: View>(_ title: String, _ symbol: String, _ value: String,
+    /// The one customer time, or how many there are.
+    private func timesText(_ times: [StaffedTime]) -> String {
+        times.count > 1 ? tr("{} times", "\(times.count)") : times.first?.span.text ?? ""
+    }
+
+    private func page<Page: View>(_ title: String, _ symbol: String, _ value: String, warns: Bool = false,
                                   @ViewBuilder content: () -> Page) -> some View {
         NavigationLink {
             content()
@@ -45,7 +53,14 @@ struct SetupView: View {
                 .toolbar { UndoButton() }
         } label: {
             LabeledContent {
-                Text(value).lineLimit(1)
+                HStack(spacing: 6) {
+                    if warns {
+                        Image(systemName: "exclamationmark.triangle.fill")
+                            .foregroundStyle(Palette.warning)
+                            .accessibilityLabel(tr("Never happens: its days are closed."))
+                    }
+                    Text(value).lineLimit(1)
+                }
             } label: {
                 Label(title, systemImage: symbol)
             }
@@ -55,12 +70,6 @@ struct SetupView: View {
 
 /// "1 person" or "3 people".
 func people(_ count: Int) -> String { count == 1 ? tr("1 person") : tr("{} people", "\(count)") }
-
-/// "7.5 h" or "7,5 Std."
-func hoursText(_ minutes: Int) -> String {
-    tr("{} h", (Double(minutes) / 60).formatted(
-        .number.precision(.fractionLength(0...2)).locale(Language.current.locale)))
-}
 
 /// "Mon Tue", or "Every day" for an empty set.
 func daysText(_ days: Set<Int>) -> String {
@@ -122,7 +131,7 @@ private struct ShiftsPage: View {
         Form {
             Section(tr("Shifts")) {
                 ForEach(Array(store.data.settings.shifts.enumerated()), id: \.element.id) { index, type in
-                    NavigationLink { ShiftTypeEditor(type: type, isNew: false) } label: {
+                    NavigationLink { ShiftTypeEditor(type: type) } label: {
                         HStack(spacing: 10) {
                             RoundedRectangle(cornerRadius: 4).fill(Palette.shift(index).fill).frame(width: 18, height: 18)
                             LabeledContent(type.title, value: type.span.text)
@@ -136,7 +145,7 @@ private struct ShiftsPage: View {
                 }
                 .onMove { store.data.settings.shifts.move(fromOffsets: $0, toOffset: $1) }
                 NavigationLink {
-                    ShiftTypeEditor(type: ShiftType(name: "", span: TimeSpan(start: 9 * 60, end: 17 * 60 + 30)), isNew: true)
+                    ShiftTypeEditor(type: ShiftType(span: TimeSpan(start: 9 * 60, end: 17 * 60 + 30)))
                 } label: {
                     Text(tr("Add a shift")).foregroundStyle(Palette.blue)
                 }
@@ -180,8 +189,9 @@ private struct TasksPage: View {
                 ForEach(store.data.settings.tasks) { task in
                     NavigationLink { TaskEditor(task: task) } label: {
                         VStack(alignment: .leading, spacing: 2) {
-                            LabeledContent(task.name, value: time(task))
+                            LabeledContent(task.title, value: time(task))
                             Text(details(task)).font(.footnote).foregroundStyle(.secondary)
+                            if task.isNever(openDays: store.data.settings.openDays) { NeverNote() }
                         }
                     }
                 }
@@ -290,7 +300,14 @@ private struct OfficePage: View {
     }
 }
 
+private struct NeverNote: View {
+    var body: some View {
+        Text(tr("Never happens: its days are closed.")).font(.footnote).foregroundStyle(Palette.warning)
+    }
+}
+
 private struct StaffedTimes: View {
+    @EnvironmentObject private var store: Store
     let title: String
     @Binding var times: [StaffedTime]
     let add: String
@@ -305,6 +322,7 @@ private struct StaffedTimes: View {
                     VStack(alignment: .leading, spacing: 2) {
                         LabeledContent(time.span.text, value: people(time.people))
                         Text(daysText(time.days ?? [])).font(.footnote).foregroundStyle(.secondary)
+                        if time.isNever(openDays: store.data.settings.openDays) { NeverNote() }
                     }
                 }
             }

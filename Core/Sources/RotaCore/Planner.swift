@@ -77,6 +77,8 @@ struct Planner {
         case away, free, customers, pause, task
         /// Back office time of someone with a set amount. For everyone else it is simply `free`.
         case office
+        /// Back office time locked by hand, for someone without a set amount.
+        case kept
     }
 
     static let turnSlots = 60 / slotMinutes
@@ -322,8 +324,8 @@ struct Planner {
                     day.taskWorker[t] = w
                     day.taskSlots[t] = slots
                 case .backOffice:
-                    guard day.workers[w].limitsOffice, slots.lowerBound >= officeFrom else { continue }
-                    lock.state = .office
+                    guard slots.lowerBound >= officeFrom else { continue }
+                    lock.state = day.workers[w].limitsOffice ? .office : .kept
                 case .flexible:
                     continue
                 }
@@ -362,7 +364,7 @@ struct Planner {
             }
             // Two customer hours locked in a row stay two blocks.
             for turn in day.turns where turn.servers.contains(w) { add(.customers, turn.slots) }
-            let edges = Set(day.locks.filter { $0.worker == w && $0.state == .office }
+            let edges = Set(day.locks.filter { $0.worker == w && ($0.state == .office || $0.state == .kept) }
                 .flatMap { [$0.slots.lowerBound, $0.slots.upperBound] })
             var slot = worker.slots.lowerBound
             while slot < worker.slots.upperBound {
@@ -371,7 +373,7 @@ struct Planner {
                 while end < worker.slots.upperBound, day[w, end] == state, !edges.contains(end) { end += 1 }
                 switch state {
                 case .pause: add(.breakTime, slot..<end)
-                case .office: add(.backOffice, slot..<end)
+                case .office, .kept: add(.backOffice, slot..<end)
                 case .free:
                     // Without a set amount, free time is back office time once that can begin.
                     let change = worker.limitsOffice ? end : min(end, max(slot, officeFrom))

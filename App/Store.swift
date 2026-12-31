@@ -1,16 +1,5 @@
 import SwiftUI
 
-/// Everything the app remembers. It stays on this device, in one JSON file.
-struct SavedData: Codable, Equatable {
-    var people: [Person] = []
-    var settings = Settings()
-    /// Keyed by the week's Monday, such as "2027-01-04".
-    var rotas: [String: WeekRota] = [:]
-    var plans: [String: WeekPlan] = [:]
-    /// Nil until someone uses the switch. The app then follows the iPhone.
-    var language: Language?
-}
-
 /// What a tap or swipe puts into the week.
 enum Brush: Hashable {
     case shift(ShiftID), off, absence(Absence)
@@ -33,18 +22,18 @@ final class Store: ObservableObject {
     @Published private(set) var today = Week.calendar.startOfDay(for: Date())
     @Published private(set) var isPlanning = false
     @Published var showsProblem = false
+    /// Says what Undo just took back.
+    @Published var undoNote: UndoNote?
     private(set) var problem = ""
 
     static let historyWeeks = 8
 
     init() {
         let folder = URL.applicationSupportDirectory
-        file = folder.appendingPathComponent("rota.json")
+        files = SaveFiles(folder: folder)
         do {
             try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
-            if FileManager.default.fileExists(atPath: file.path) {
-                data = try JSONDecoder().decode(SavedData.self, from: Data(contentsOf: file))
-            }
+            data = try files.load()
             Language.current = language
         } catch {
             // Never write over a file that could not be read.
@@ -70,7 +59,7 @@ final class Store: ObservableObject {
 
     // MARK: Saving
 
-    private let file: URL
+    private let files: SaveFiles
     private var canSave = true
     private var isLoading = true
     private var waiting: Task<Void, Never>?
@@ -89,17 +78,21 @@ final class Store: ObservableObject {
 
     /// Called when the app leaves the screen, because it may be closed right after.
     func saveNow() {
-        guard waiting != nil else { return }
-        save(waits: true)
+        // Also waits for a save that is already under way.
+        if waiting != nil { save(waits: true) } else { saving.sync {} }
     }
+
+    /// Weeks older than this are kept in the second file.
+    private static let weeksKeptClose = 12
 
     private func save(waits: Bool) {
         waiting?.cancel()
         waiting = nil
-        let data = data, file = file
+        let data = data, files = files
+        let cutoff = Week.key(Week.adding(-Self.weeksKeptClose, to: Week.monday(of: today)))
         let write: @Sendable () -> Void = { [weak self] in
             do {
-                try JSONEncoder().encode(data).write(to: file, options: .atomic)
+                try files.write(data, oldBefore: cutoff)
             } catch {
                 let reason = error.localizedDescription
                 Task { @MainActor [weak self] in self?.report(tr("Your last change could not be saved. {}", reason)) }
@@ -129,10 +122,21 @@ final class Store: ObservableObject {
 
     func undo() {
         guard let last = undoSteps.popLast() else { return }
+        let now = data
         isUndoing = true
         Language.current = last.language ?? .device
         data = last
         isUndoing = false
+        undoNote = UndoNote(text: describe(from: now, to: last))
+    }
+
+    private func describe(from now: SavedData, to last: SavedData) -> String {
+        if now.language != last.language { return tr("Undone: language") }
+        if now.people != last.people { return tr("Undone: team") }
+        if now.settings != last.settings { return tr("Undone: set-up") }
+        let weeks = Set(now.rotas.keys).union(last.rotas.keys).union(now.plans.keys).union(last.plans.keys)
+        let changed = weeks.filter { now.rotas[$0] != last.rotas[$0] || now.plans[$0] != last.plans[$0] }.sorted()
+        return tr("Undone: week of {}", changed.first.flatMap(Week.date(key:)).map(Week.longDay) ?? "")
     }
 
     // MARK: Today
@@ -170,6 +174,9 @@ final class Store: ObservableObject {
     private var firstChangeableDay: Int? {
         isPastWeek ? nil : isThisWeek ? Week.dayIndex(today) : 0
     }
+
+    /// Whether whole-week actions can change anything here.
+    var canFillWeek: Bool { firstChangeableDay != nil }
 
     var planIsOutOfDate: Bool {
         guard let plan, let first = firstChangeableDay else { return false }
@@ -261,44 +268,25 @@ final class Store: ObservableObject {
     // MARK: Whole weeks
 
     private var lastWeekRota: WeekRota? { data.rotas[Week.key(lastMonday)] }
-    var canCopyLastWeek: Bool { lastWeekRota?.days.isEmpty == false }
+    var canCopyLastWeek: Bool { canFillWeek && lastWeekRota?.days.isEmpty == false }
 
-    /// Copies last week's shifts. Holidays and sick days are not copied, and those already set here stay.
     func copyLastWeek() {
-        guard let last = lastWeekRota else { return }
-        changeRota { week in
-            for person in data.people {
-                for day in 0..<7 where week.absence(person.id, day) == nil {
-                    var shift = last.shift(person.id, day)
-                    // Skip shifts that no longer exist.
-                    if let kind = shift?.kind, data.settings.type(kind) == nil { shift = nil }
-                    week.set(shift, person.id, day)
-                }
-            }
-        }
+        guard let last = lastWeekRota, let first = firstChangeableDay else { return }
+        changeRota { $0.copy(last, people: data.people, settings: data.settings, from: first) }
     }
 
-    var hasUsualWeek: Bool { data.people.contains { $0.usual?.isEmpty == false } }
+    var canFillInUsualWeek: Bool { canFillWeek && data.people.contains { $0.usual?.isEmpty == false } }
 
-    /// Fills the empty days of this week with everyone's usual shifts.
     func fillInUsualWeek() {
-        changeRota { week in
-            for person in data.people {
-                for (day, shift) in person.usual ?? [:]
-                where week.shift(person.id, day) == nil && week.absence(person.id, day) == nil {
-                    week.set(shift, person.id, day)
-                }
-            }
-        }
+        guard let first = firstChangeableDay else { return }
+        changeRota { $0.fillInUsual(data.people, settings: data.settings, from: first) }
     }
 
     func saveAsUsualWeek() {
-        let week = rota
+        let week = rota, days = openDays
         data.people = data.people.map { person in
             var person = person
-            person.usual = Dictionary(uniqueKeysWithValues: (0..<7).compactMap { day in
-                week.shift(person.id, day).map { (day, $0) }
-            })
+            person.saveUsual(from: week, days: days)
             return person
         }
     }
@@ -333,6 +321,25 @@ final class Store: ObservableObject {
         }
         for index in changed.people.indices {
             changed.people[index].usual = changed.people[index].usual?.filter { $0.value.kind != type.id }
+        }
+        data = changed
+    }
+
+    /// Adds or changes a shift. Days that are over keep the hours they had.
+    func save(_ type: ShiftType) {
+        var changed = data
+        if let index = changed.settings.shifts.firstIndex(where: { $0.id == type.id }) {
+            let old = changed.settings.shifts[index]
+            guard old != type else { return }
+            if old.span != type.span {
+                let thisWeek = Week.key(thisMonday)
+                for key in changed.rotas.keys where key <= thisWeek {
+                    changed.rotas[key]?.pin(type.id, to: old.span, before: key == thisWeek ? Week.dayIndex(today) : 7)
+                }
+            }
+            changed.settings.shifts[index] = type
+        } else {
+            changed.settings.shifts.append(type)
         }
         data = changed
     }
@@ -398,4 +405,10 @@ final class Store: ObservableObject {
         change(&plans[weekKey]!.days[index])
         data.plans = plans
     }
+}
+
+/// Each undo gets its own note, so that the same words twice still show for the full time.
+struct UndoNote: Equatable {
+    let id = UUID()
+    var text: String
 }

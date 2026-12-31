@@ -193,7 +193,7 @@ extension Planner {
         let moments = day.facts.tasks.filter { day.taskWorker[$0] == w }.compactMap(moment)
         let all = (low...high).filter { start in
             let slots = start..<(start + length)
-            return day.count(.task, w, slots) == 0 && !moments.contains(where: slots.contains)
+            return day.count(.task, w, slots) == 0 && day.count(.kept, w, slots) == 0 && !moments.contains(where: slots.contains)
         }
         let near = all.filter { abs(worker.doubledOffset($0)) <= 2 * 60 / slotMinutes }
         return near.isEmpty ? all : near
@@ -263,7 +263,7 @@ extension Planner {
     func give<R: RandomNumberGenerator>(_ day: inout Day, _ t: Int, to w: Int, _ random: inout R) -> Bool {
         let item = settings.tasks[t], worker = day.workers[w]
         guard item.suits(worker.kind, worker.person.id) else { return false }
-        func isOpen(_ slot: Int) -> Bool { day[w, slot] != .away && day[w, slot] != .pause && day[w, slot] != .task }
+        func isOpen(_ slot: Int) -> Bool { ![.away, .pause, .task, .kept].contains(day[w, slot]) }
         guard let minutes = item.minutes else {
             if let slot = moment(t), !worker.slots.contains(slot) || day[w, slot] == .pause { return false }
             day.taskWorker[t] = w

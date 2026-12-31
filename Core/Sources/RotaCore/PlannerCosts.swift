@@ -44,6 +44,7 @@ extension Planner {
                 switch day[w, slot] {
                 case .pause: resting += 1
                 case .office: setOffice += 1
+                case .kept: office += 1
                 case .free: if slot >= officeFrom, !facts.workers[w].limitsOffice { office += 1 }
                 case .away, .customers, .task: break
                 }
@@ -83,7 +84,7 @@ extension Planner {
                 case .free: if length < 2 { cost += Weight.freeQuarterHour }
                 // A few longer stretches of back office are more use than many short ones.
                 case .office: cost += Weight.officeStretch + Double(max(0, 4 - length)) * Weight.shortOfficeStretch
-                case .away, .pause, .task: break
+                case .away, .pause, .task, .kept: break
                 }
                 slot = end
             }

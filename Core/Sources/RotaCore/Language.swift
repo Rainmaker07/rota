@@ -199,4 +199,31 @@ let german: [String: String] = [
     "Event on {}": "Ereignis am {}", "Only on EVT days": "Nur an EVT-Tagen",
     "For an event such as a book release. Tick EVT above that day in Week.":
         "Für ein Ereignis wie eine Buchneuerscheinung. Hake unter „Woche“ EVT über dem Tag an.",
+    // Version 1.5
+    "Copy last week?":
+        "Letzte Woche kopieren?",
+    "Days from today on are replaced by last week’s shifts. Earlier days stay as they are.":
+        "Die Tage ab heute werden durch die Schichten der letzten Woche ersetzt. Frühere Tage bleiben, wie sie sind.",
+    "Save this week as the usual one?":
+        "Diese Woche als übliche Woche sichern?",
+    "This replaces everyone’s usual week. Holidays and sick days keep what was usual before.":
+        "Damit wird die übliche Woche aller ersetzt. Bei Urlaub und Krankheit bleibt, was vorher üblich war.",
+    "Undone: week of {}":
+        "Widerrufen: Woche ab {}",
+    "Undone: team":
+        "Widerrufen: Team",
+    "Undone: set-up":
+        "Widerrufen: Einstellungen",
+    "Undone: language":
+        "Widerrufen: Sprache",
+    "EVT day":
+        "EVT-Tag",
+    "{} times":
+        "{} Zeiten",
+    "{} (closed)":
+        "{} (geschlossen)",
+    "Never happens: its days are closed.":
+        "Findet nie statt: Diese Tage sind geschlossen.",
+    "Changes are saved as you go.":
+        "Änderungen werden sofort gesichert.",
 ]

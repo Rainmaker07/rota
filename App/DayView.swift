@@ -16,13 +16,20 @@ struct DayView: View {
                     }
                     if let dayPlan {
                         ForEach(dayPlan.problems, id: \.self) { notice($0.text, "exclamationmark.triangle.fill") }
-                        // Redraws every minute, so that the "now" line moves along.
-                        TimelineView(.everyMinute) { context in
-                            let now = store.isToday(store.day) ? Week.minute(of: context.date) : nil
-                            VStack(alignment: .leading, spacing: 14) {
-                                if let now { NowCard(plan: dayPlan, now: now) }
-                                Timeline(plan: dayPlan, now: now)
+                        if dayPlan.event == true {
+                            Label(tr("EVT day"), systemImage: "checkmark.square.fill").font(.subheadline.weight(.semibold))
+                        }
+                        if store.isToday(store.day) {
+                            // Redraws every minute, so that the "now" line moves along.
+                            TimelineView(.everyMinute) { context in
+                                let now = Week.minute(of: context.date)
+                                VStack(alignment: .leading, spacing: 14) {
+                                    NowCard(plan: dayPlan, now: now)
+                                    Timeline(plan: dayPlan, now: now)
+                                }
                             }
+                        } else {
+                            Timeline(plan: dayPlan, now: nil)
                         }
                     } else {
                         ContentUnavailableView(tr(store.plan == nil ? "No plan yet" : "Nobody works this day"),
@@ -175,8 +182,10 @@ private struct Timeline: View {
                     .rotationEffect(.degrees(selected == person.id ? 180 : 0))
             }
             PersonBar(person: person, range: range, now: now).frame(height: 34)
-            // Tasks with no length have no block on the bar.
-            if !person.duties.isEmpty { Label(duties(person), systemImage: "checklist").font(.footnote) }
+            // Blocks are often too narrow for a name, and some tasks have no block at all.
+            if !person.taskTexts.isEmpty {
+                Label(person.taskTexts.joined(separator: ", "), systemImage: "checklist").font(.footnote)
+            }
         }
         .contentShape(Rectangle())
         .onTapGesture { withAnimation { selected = selected == person.id ? nil : person.id } }
@@ -186,8 +195,6 @@ private struct Timeline: View {
         .accessibilityValue((person.blocks.map { "\($0.title) \($0.span.text)" } + person.duties.map(\.text))
             .joined(separator: ", "))
     }
-
-    private func duties(_ person: PersonDay) -> String { person.duties.map(\.text).joined(separator: ", ") }
 
     private var legend: some View {
         let used = Activity.allCases.filter { activity in plan.people.contains { !$0.spans(activity).isEmpty } }
@@ -230,7 +237,7 @@ private struct PersonDetails: View {
             }
             ForEach(person.duties, id: \.self) { duty in
                 Menu { actions(duty) } label: {
-                    line(duty.start.map(clock) ?? tr("No time"), duty.title, isLocked: duty.isLocked, isMenu: true)
+                    line(duty.start.map(clock) ?? tr("No time"), taskName(duty.title), isLocked: duty.isLocked, isMenu: true)
                 }
                 .buttonStyle(.plain)
             }
@@ -389,7 +396,8 @@ private struct BlockView: View {
     @ViewBuilder private var label: some View {
         if block.activity == .task, width >= 40 {
             Text(block.title).font(.system(size: 10, weight: .semibold)).lineLimit(2).minimumScaleFactor(0.7).padding(.horizontal, 3)
-        } else if block.activity != .flexible, width >= 13 {
+        } else if block.activity != .flexible, width >= 9 {
+            // Half an hour is about 12 points wide on a small iPhone.
             Image(systemName: Palette.symbol(block.activity)).font(.system(size: min(12, width * 0.6)))
         }
     }

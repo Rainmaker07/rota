@@ -43,11 +43,12 @@ enum Palette {
     }
 
     private static let shifts: [(fill: Color, text: Color)] = [
-        (office, .primary), (blue, .white), (hex(0x9EDECC), ink),
-        (hex(0x6B338C), .white), (hex(0xFFCC8C), ink), (hex(0x0D6666), .white),
+        (hex(0xF3E3B5), ink), (hex(0x5B3E96), .white), (hex(0xF7C9D9), ink),
+        (hex(0x8C2F5A), .white), (hex(0xC9E4A5), ink), (hex(0x5B4636), .white),
     ]
 
-    /// Shifts are coloured by their place in the list, starting again after six.
+    /// Shifts are coloured by their place in the list, starting again after six. None of these
+    /// colours stands for an activity on the Day screen.
     static func shift(_ index: Int) -> (fill: Color, text: Color) { shifts[index % shifts.count] }
 
     private static func hex(_ value: Int) -> Color { Color(ui(value)) }

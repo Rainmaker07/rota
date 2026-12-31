@@ -87,8 +87,12 @@ private struct DayChoices: View {
     @Binding var days: Set<Int>
 
     var body: some View {
+        // Chosen days that are closed are listed too, so that they can be unticked.
+        let open = store.data.settings.openDays
         Section(tr("Days")) {
-            Choices(all: store.openDays.map { (id: $0, title: Week.names[$0]) }, chosen: $days)
+            Choices(all: open.union(days).sorted().map {
+                (id: $0, title: open.contains($0) ? Week.names[$0] : tr("{} (closed)", Week.names[$0]))
+            }, chosen: $days)
         }
     }
 }
@@ -121,7 +125,7 @@ struct PersonEditor: View {
             if !store.data.settings.tasks.isEmpty {
                 Section(tr("Tasks they can do")) {
                     ForEach(store.data.settings.tasks) { task in
-                        CheckRow(title: task.name, isOn: !task.excluded.contains(person.id)) { toggle(task) }
+                        CheckRow(title: task.title, isOn: !task.excluded.contains(person.id)) { toggle(task) }
                     }
                 }
             }
@@ -137,7 +141,7 @@ struct PersonEditor: View {
                 Text(tr("An amount of their own is for the days they normally work. It only shrinks when they are on holiday or sick."))
             }
         }
-        .navigationTitle(person.name)
+        .navigationTitle(index.map { store.data.people[$0].name } ?? person.name)
         .navigationBarTitleDisplayMode(.inline)
         .onAppear { name = person.name }
         .onDisappear { store.rename(person, to: name) }
@@ -164,34 +168,34 @@ struct PersonEditor: View {
 
 struct ShiftTypeEditor: View {
     @EnvironmentObject private var store: Store
-    @Environment(\.dismiss) private var dismiss
     @State var type: ShiftType
-    let isNew: Bool
     @State private var name = ""
 
     private var cleanName: String { name.trimmingCharacters(in: .whitespacesAndNewlines) }
 
     var body: some View {
         Form {
-            TextField(tr("Shift name"), text: $name)
-            SpanRows(span: $type.span)
+            Section {
+                TextField(tr("Shift name"), text: $name)
+                SpanRows(span: $type.span)
+            } footer: {
+                Text(tr("Changes are saved as you go."))
+            }
         }
         .navigationTitle(cleanName.isEmpty ? tr("New shift") : cleanName)
         .navigationBarTitleDisplayMode(.inline)
-        .onAppear { if name.isEmpty { name = type.title } }
-        .toolbar {
-            Button(tr("Save")) {
-                // An unchanged built-in name keeps following the language.
-                if cleanName != type.title { type.name = cleanName }
-                if isNew {
-                    store.data.settings.shifts.append(type)
-                } else if let index = store.data.settings.shifts.firstIndex(where: { $0.id == type.id }) {
-                    store.data.settings.shifts[index] = type
-                }
-                dismiss()
-            }
-            .disabled(cleanName.isEmpty)
-        }
+        .onAppear { if name.isEmpty, isKnown { name = type.title } }
+        .onDisappear(perform: save)
+    }
+
+    /// Whether this is a shift that already has a name of its own or a built-in one.
+    private var isKnown: Bool { type.name != nil || type.id == "early" || type.id == "late" }
+
+    /// A shift without a name is not added, and an emptied name keeps the old one.
+    private func save() {
+        // An unchanged built-in name keeps following the language.
+        if !cleanName.isEmpty, cleanName != type.title { type.name = cleanName }
+        if isKnown { store.save(type) }
     }
 }
 
@@ -214,7 +218,6 @@ struct StaffedEditor: View {
 
 struct TaskEditor: View {
     @EnvironmentObject private var store: Store
-    @Environment(\.dismiss) private var dismiss
     @State var task: DailyTask
 
     private var name: String { task.name.trimmingCharacters(in: .whitespacesAndNewlines) }
@@ -245,9 +248,8 @@ struct TaskEditor: View {
         }
         .navigationTitle(name.isEmpty ? tr("New task") : name)
         .navigationBarTitleDisplayMode(.inline)
-        .toolbar {
-            Button(tr("Save"), action: save).disabled(name.isEmpty)
-        }
+        .onAppear { task.name = task.title }
+        .onDisappear(perform: save)
     }
 
     private var timeSection: some View {
@@ -266,7 +268,7 @@ struct TaskEditor: View {
                 }
             }
         } footer: {
-            Text(explanation)
+            Text("\(explanation) \(tr("Changes are saved as you go."))")
         }
     }
 
@@ -286,13 +288,16 @@ struct TaskEditor: View {
         }
     }
 
+    /// A new task without a name is not added, and an emptied name keeps the old one.
     private func save() {
-        task.name = name
+        var saved = task
+        saved.name = name
         if let index = store.data.settings.tasks.firstIndex(where: { $0.id == task.id }) {
-            store.data.settings.tasks[index] = task
-        } else {
-            store.data.settings.tasks.append(task)
+            let old = store.data.settings.tasks[index]
+            if name.isEmpty || name == old.title { saved.name = old.name }
+            if saved != old { store.data.settings.tasks[index] = saved }
+        } else if !name.isEmpty {
+            store.data.settings.tasks.append(saved)
         }
-        dismiss()
     }
 }

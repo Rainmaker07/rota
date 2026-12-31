@@ -97,7 +97,7 @@ struct FairnessView: View {
                 .foregroundStyle(.secondary)
                 ForEach(store.data.settings.tasks) { task in
                     GridRow {
-                        Text(task.name).fontWeight(.semibold)
+                        Text(task.title).fontWeight(.semibold)
                         ForEach(people) { person in
                             let count = totals[person.id]?.tasks[task.id] ?? 0
                             Text("\(count)")

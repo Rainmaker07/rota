@@ -33,7 +33,8 @@ enum ExportLayout: String, CaseIterable, Identifiable {
     var title: String { tr(self == .daySheet ? "Day sheet" : "Half-hour grid") }
 
     func table(_ plan: DayPlan, title: String, sheetName: String) -> ExportTable {
-        self == .daySheet
+        let title = plan.event == true ? "\(title) · EVT" : title
+        return self == .daySheet
             ? Self.daySheet(plan, title: title, sheetName: sheetName)
             : Self.grid(plan, title: title, sheetName: sheetName)
     }

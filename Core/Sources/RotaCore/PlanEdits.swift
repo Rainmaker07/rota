@@ -40,7 +40,12 @@ extension PersonDay {
         var without = self
         without.replace(pause.span, with: [Block(activity: .flexible, span: pause.span)])
         return stride(from: hours.start + slotMinutes, through: hours.end - slotMinutes - pause.span.minutes, by: slotMinutes)
-            .filter { $0 != pause.span.start && without.isFree(TimeSpan(start: $0, end: $0 + pause.span.minutes)) }
+            .filter { start in
+                let span = TimeSpan(start: start, end: start + pause.span.minutes)
+                // A task with a time but no length needs its person there at that moment.
+                let coversTask = duties.contains { duty in duty.start.map { span.start <= $0 && $0 < span.end } ?? false }
+                return start != pause.span.start && !coversTask && without.isFree(span)
+            }
     }
 
     mutating func moveBreak(to start: Int, settings: Settings) {

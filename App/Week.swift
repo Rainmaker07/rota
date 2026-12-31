@@ -8,8 +8,13 @@ enum Week {
         return calendar
     }()
     static var shortNames: [String] { ["Mon", "Tue", "Wed", "Thu", "Fri", "Sat", "Sun"].map { tr($0) } }
-    static var names: [String] {
-        ["Monday", "Tuesday", "Wednesday", "Thursday", "Friday", "Saturday", "Sunday"].map { tr($0) }
+    static var names: [String] { dayNames.map { tr($0) } }
+
+    /// The date for a week's key, such as "2027-01-04".
+    static func date(key: String) -> Date? {
+        let parts = key.split(separator: "-").compactMap { Int($0) }
+        guard parts.count == 3 else { return nil }
+        return calendar.date(from: DateComponents(year: parts[0], month: parts[1], day: parts[2]))
     }
 
     static func dayIndex(_ date: Date) -> Int { (calendar.component(.weekday, from: date) + 5) % 7 }

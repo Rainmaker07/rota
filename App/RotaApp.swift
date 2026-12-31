@@ -31,6 +31,22 @@ struct RootView: View {
             SetupView()
                 .tabItem { Label(tr("Set-up"), systemImage: "slider.horizontal.3") }.tag(AppTab.setup)
         }
+        .overlay(alignment: .top) {
+            if let note = store.undoNote {
+                Text(note.text)
+                    .font(.subheadline.weight(.semibold))
+                    .padding(.horizontal, 16)
+                    .padding(.vertical, 10)
+                    .background(.thickMaterial, in: Capsule())
+                    .shadow(radius: 6, y: 2)
+                    .padding(.top, 52)
+                    .allowsHitTesting(false)
+                    .task(id: note.id) {
+                        try? await Task.sleep(for: .seconds(3))
+                        if !Task.isCancelled { store.undoNote = nil }
+                    }
+            }
+        }
         // Switching language redraws every screen.
         .id(store.language)
         .environment(\.locale, store.language.locale)

@@ -52,21 +52,12 @@ struct WorkingTimeWarning: Hashable {
 }
 
 extension WorkingTimeWarning {
-    private static let dayNames = ["Monday", "Tuesday", "Wednesday", "Thursday", "Friday", "Saturday", "Sunday"]
-
-    /// "7.5 h" or "7,5 Std."
-    private static func hours(_ minutes: Int) -> String {
-        let text = String(format: "%.2f", Double(minutes) / 60)
-            .replacingOccurrences(of: #"\.?0+$"#, with: "", options: .regularExpression)
-        return tr("{} h", Language.current == .german ? text.replacingOccurrences(of: ".", with: ",") : text)
-    }
-
     /// Such as "Ben, Tuesday: only 9 h of rest since the last shift".
     var text: String {
-        let who = "\(name), \(tr(Self.dayNames[day])): "
+        let who = "\(name), \(tr(dayNames[day])): "
         switch reason {
-        case .rest(let minutes): return who + tr("only {} of rest since the last shift, 11 are needed.", Self.hours(minutes))
-        case .longDay(let minutes): return who + tr("{} of work, more than 10.", Self.hours(minutes))
+        case .rest(let minutes): return who + tr("only {} of rest since the last shift, 11 are needed.", hoursText(minutes))
+        case .longDay(let minutes): return who + tr("{} of work, more than 10.", hoursText(minutes))
         case .shortBreak(let has, let needs):
             return who + (has == 0 ? tr("no break, {} min are needed.", "\(needs)")
                           : tr("{} min of break, {} are needed.", "\(has)", "\(needs)"))

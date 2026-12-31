@@ -6,6 +6,11 @@ struct WeekView: View {
     @State private var editing: ShiftEdit?
     @State private var addsPerson = false
     @State private var newName = ""
+    @State private var asksToCopy = false
+    @State private var asksToSaveUsual = false
+
+    /// Whether any task is tied to event days. The row also stays while a day here is ticked.
+    private var showsEvents: Bool { store.data.settings.tasks.contains(where: \.eventOnly) || !store.rota.events.isEmpty }
 
     /// With many days or large text, names go above the days so that each day stays easy to tap.
     private var isStacked: Bool { store.openDays.count > 5 || typeSize.isAccessibilitySize }
@@ -20,8 +25,8 @@ struct WeekView: View {
                                                description: Text(tr("Add each person once. Then set who works which shift.")))
                             .padding(.vertical, 40)
                     } else {
-                        eventRow
                         header
+                        if showsEvents { eventRow }
                         ForEach(store.data.people) { person in
                             WeekRow(person: person, isStacked: isStacked,
                                     warned: Set(warnings.filter { $0.personID == person.id }.map(\.day)),
@@ -54,6 +59,16 @@ struct WeekView: View {
                 Button(tr("Cancel"), role: .cancel) {}
             }
             .sheet(item: $editing) { ShiftEditor(edit: $0) }
+            .confirmationDialog(tr("Copy last week?"), isPresented: $asksToCopy, titleVisibility: .visible) {
+                Button(tr("Copy last week")) { store.copyLastWeek() }
+            } message: {
+                Text(tr("Days from today on are replaced by last week’s shifts. Earlier days stay as they are."))
+            }
+            .confirmationDialog(tr("Save this week as the usual one?"), isPresented: $asksToSaveUsual, titleVisibility: .visible) {
+                Button(tr("Save as the usual week")) { store.saveAsUsualWeek() }
+            } message: {
+                Text(tr("This replaces everyone’s usual week. Holidays and sick days keep what was usual before."))
+            }
         }
     }
 
@@ -68,11 +83,11 @@ struct WeekView: View {
             }
             UndoButton()
             Menu {
-                Button(tr("Copy last week"), systemImage: "doc.on.doc") { store.copyLastWeek() }
+                Button(tr("Copy last week"), systemImage: "doc.on.doc") { asksToCopy = true }
                     .disabled(!store.canCopyLastWeek)
                 Button(tr("Fill in the usual week"), systemImage: "wand.and.stars") { store.fillInUsualWeek() }
-                    .disabled(!store.hasUsualWeek)
-                Button(tr("Save as the usual week"), systemImage: "square.and.arrow.down") { store.saveAsUsualWeek() }
+                    .disabled(!store.canFillInUsualWeek)
+                Button(tr("Save as the usual week"), systemImage: "square.and.arrow.down") { asksToSaveUsual = true }
                     .disabled(store.rota.days.isEmpty)
             } label: {
                 Label(tr("More"), systemImage: "ellipsis.circle")
@@ -103,7 +118,6 @@ struct WeekView: View {
                 }
             }
         }
-        .padding(.top, 8)
     }
 
     private var header: some View {
@@ -120,6 +134,7 @@ struct WeekView: View {
                 .frame(maxWidth: .infinity)
             }
         }
+        .padding(.top, 8)
     }
 }
 
@@ -287,14 +302,22 @@ private struct WeekRow: View {
         return absence?.title ?? tr("Off")
     }
 
+    /// A menu line with a tick beside what the day has now.
+    private func choice(_ title: String, isOn: Bool, action: @escaping () -> Void) -> some View {
+        Toggle(title, isOn: Binding { isOn } set: { _ in action() })
+    }
+
     @ViewBuilder private func choices(_ day: Int) -> some View {
         Button(tr("Other hours…"), systemImage: "clock") { edit(day) }
+        let shift = store.rota.shift(person.id, day), absence = store.rota.absence(person.id, day)
         ForEach(store.data.settings.shifts) { type in
-            Button("\(type.title) \(type.span.text)") { store.setShift(Shift(kind: type.id), person, day) }
+            choice("\(type.title) \(type.span.text)", isOn: shift == Shift(kind: type.id)) {
+                store.setShift(Shift(kind: type.id), person, day)
+            }
         }
-        Button(tr("Off"), systemImage: "eraser") { store.paint(.off, person, day) }
-        ForEach(Absence.allCases, id: \.self) { absence in
-            Button(absence.title, systemImage: Palette.symbol(absence)) { store.paint(.absence(absence), person, day) }
+        choice(tr("Off"), isOn: shift == nil && absence == nil) { store.paint(.off, person, day) }
+        ForEach(Absence.allCases, id: \.self) { item in
+            choice(item.title, isOn: absence == item) { store.paint(.absence(item), person, day) }
         }
     }
 }
