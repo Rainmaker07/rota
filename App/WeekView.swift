@@ -206,8 +206,6 @@ private struct WeekRow: View {
 
     @State private var width: CGFloat = 1
     @State private var painted: Set<Int> = []
-    /// Goes back to false by itself, also when scrolling takes over.
-    @GestureState private var isSwiping = false
 
     var body: some View {
         Group {
@@ -234,27 +232,22 @@ private struct WeekRow: View {
                     .onChange(of: space.size.width) { _, new in width = new }
             }
         }
-        .simultaneousGesture(swipe)
-        .onChange(of: isSwiping) { _, now in
-            if !now { painted = []; store.endGroup() }
-        }
+        .modifier(SwipeAcross(moved: paint) {
+            painted = []
+            store.endGroup()
+        })
     }
 
-    private var swipe: some Gesture {
-        DragGesture(minimumDistance: 14)
-            .updating($isSwiping) { _, state, _ in state = true }
-            .onChanged { drag in
-                // Up and down is scrolling.
-                guard !painted.isEmpty || abs(drag.translation.width) > abs(drag.translation.height) * 1.5 else { return }
-                if painted.isEmpty { store.beginGroup() }
-                let from = column(drag.startLocation.x), to = column(drag.location.x)
-                for index in min(from, to)...max(from, to) where !painted.contains(index) {
-                    painted.insert(index)
-                    let day = store.openDays[index]
-                    // Special hours only change on purpose, with a tap.
-                    if store.rota.shift(person.id, day)?.custom == nil { store.paint(person, day) }
-                }
-            }
+    /// Fills every day the swipe has passed over, once.
+    private func paint(from start: CGFloat, to now: CGFloat) {
+        if painted.isEmpty { store.beginGroup() }
+        let from = column(start), to = column(now)
+        for index in min(from, to)...max(from, to) where !painted.contains(index) {
+            painted.insert(index)
+            let day = store.openDays[index]
+            // Special hours only change on purpose, with a tap.
+            if store.rota.shift(person.id, day)?.custom == nil { store.paint(person, day) }
+        }
     }
 
     private func column(_ x: CGFloat) -> Int {
