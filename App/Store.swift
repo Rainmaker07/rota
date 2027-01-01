@@ -291,6 +291,21 @@ final class Store: ObservableObject {
         }
     }
 
+    // MARK: Import
+
+    /// The first day of that week an import may change. Nil when the week is over.
+    func firstDay(toImport monday: Date) -> Int? {
+        monday < thisMonday ? nil : monday == thisMonday ? Week.dayIndex(today) : 0
+    }
+
+    func importRows(_ rows: [ImportRow], monday: Date) {
+        guard let first = firstDay(toImport: monday) else { return }
+        var changed = data
+        changed.importRows(rows, week: Week.key(monday), from: first)
+        data = changed
+        self.monday = monday
+    }
+
     // MARK: Team and shifts
 
     /// Changes this and later weeks from today on. Days that are over keep their record.

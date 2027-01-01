@@ -226,4 +226,37 @@ let german: [String: String] = [
         "Findet nie statt: Diese Tage sind geschlossen.",
     "Changes are saved as you go.":
         "Änderungen werden sofort gesichert.",
+    // Version 1.7
+    "Import rota":
+        "Dienstplan importieren",
+    "Import":
+        "Importieren",
+    "Only shifts marked":
+        "Nur Schichten mit",
+    "Break times in the file are ignored. The app plans breaks itself.":
+        "Pausenzeiten in der Datei werden ignoriert. Die App plant die Pausen selbst.",
+    "Choose from Photos":
+        "Aus Fotos wählen",
+    "Choose a file":
+        "Datei wählen",
+    "Reading…":
+        "Wird gelesen…",
+    "Screenshots work best. Names and day headings must be in the picture. It is read on your iPhone.":
+        "Screenshots gehen am besten. Namen und Tagesüberschriften müssen im Bild sein. Gelesen wird auf deinem iPhone.",
+    "Week of {}":
+        "Woche ab {}",
+    "This week is over, so it can’t be changed.":
+        "Diese Woche ist vorbei und kann nicht geändert werden.",
+    "Check each person before you import. Days that are over and closed days are left as they are.":
+        "Prüfe jede Person vor dem Importieren. Vergangene und geschlossene Tage bleiben, wie sie sind.",
+    "Person":
+        "Person",
+    "Leave out":
+        "Auslassen",
+    "Hard to read":
+        "Schwer lesbar",
+    "No days found. The picture needs headings such as “Mo. 4”.":
+        "Keine Tage gefunden. Das Bild braucht Überschriften wie „Mo. 4“.",
+    "No shifts marked “{}” were found.":
+        "Keine Schichten mit „{}“ gefunden.",
 ]

@@ -43,6 +43,8 @@ struct Person: Codable, Identifiable, Hashable {
     var name: String
     /// The shifts this person normally works, by day. A week can be filled in from it.
     var usual: [Int: Shift]?
+    /// What this person is called in imported rotas, once one has been matched to them.
+    var rosterName: String?
 }
 
 /// Why someone who would normally work is away.
@@ -157,6 +159,8 @@ struct Settings: Codable, Hashable {
     var breakFromShiftMinutes = 4 * 60
     /// Warn about too little rest, too long days and too short breaks.
     var checksWorkingTime = true
+    /// Only shifts with this text are taken from an imported rota. Empty takes every shift.
+    var importMarker = "R-1. OG"
 
     func backOfficeWeek(_ person: UUID) -> Int? { backOfficeWeekByPerson[person] ?? backOfficeWeek }
 
@@ -182,6 +186,7 @@ struct Settings: Codable, Hashable {
         result.shifts.sort { $0.id < $1.id }
         result.tasks.sort { $0.id.uuidString < $1.id.uuidString }
         result.checksWorkingTime = true
+        result.importMarker = ""
         return result
     }
 
@@ -228,6 +233,7 @@ extension Settings {
         backOfficeFrom = try values.read(.backOfficeFrom, or: 11 * 60)
         fullWeekDays = try values.read(.fullWeekDays, or: 5)
         checksWorkingTime = try values.read(.checksWorkingTime, or: true)
+        importMarker = try values.read(.importMarker, or: "R-1. OG")
     }
 }
 

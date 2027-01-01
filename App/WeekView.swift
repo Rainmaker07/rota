@@ -8,6 +8,7 @@ struct WeekView: View {
     @State private var newName = ""
     @State private var asksToCopy = false
     @State private var asksToSaveUsual = false
+    @State private var imports = false
 
     /// Whether any task is tied to event days. The row also stays while a day here is ticked.
     private var showsEvents: Bool { store.data.settings.tasks.contains(where: \.eventOnly) || !store.rota.events.isEmpty }
@@ -24,6 +25,9 @@ struct WeekView: View {
                         ContentUnavailableView(tr("Add your team"), systemImage: "person.2",
                                                description: Text(tr("Add each person once. Then set who works which shift.")))
                             .padding(.vertical, 40)
+                        Button(tr("Import rota"), systemImage: "doc.viewfinder") { imports = true }
+                            .fontWeight(.semibold)
+                            .frame(minHeight: 44)
                     } else {
                         header
                         if showsEvents { eventRow }
@@ -59,6 +63,7 @@ struct WeekView: View {
                 Button(tr("Cancel"), role: .cancel) {}
             }
             .sheet(item: $editing) { ShiftEditor(edit: $0) }
+            .sheet(isPresented: $imports) { ImportView() }
             .confirmationDialog(tr("Copy last week?"), isPresented: $asksToCopy, titleVisibility: .visible) {
                 Button(tr("Copy last week")) { store.copyLastWeek() }
             } message: {
@@ -83,6 +88,7 @@ struct WeekView: View {
             }
             UndoButton()
             Menu {
+                Button(tr("Import rota"), systemImage: "doc.viewfinder") { imports = true }
                 Button(tr("Copy last week"), systemImage: "doc.on.doc") { asksToCopy = true }
                     .disabled(!store.canCopyLastWeek)
                 Button(tr("Fill in the usual week"), systemImage: "wand.and.stars") { store.fillInUsualWeek() }
