@@ -273,7 +273,7 @@ private struct WeekRow: View {
 
     private func cell(_ day: Int) -> some View {
         let shift = store.rota.shift(person.id, day), absence = store.rota.absence(person.id, day)
-        return ShiftLabel(shift: shift, absence: absence, settings: store.data.settings, isSmall: store.openDays.count > 5)
+        return ShiftLabel(shift: shift, absence: absence, settings: store.data.settings)
             .overlay(alignment: .topTrailing) {
                 if warned.contains(day) {
                     Image(systemName: "exclamationmark.triangle.fill")
@@ -384,9 +384,6 @@ private struct ShiftLabel: View {
     let shift: Shift?
     let absence: Absence?
     let settings: Settings
-    let isSmall: Bool
-
-    private var type: ShiftType? { shift.flatMap { settings.type($0.kind) } }
 
     private var colors: (fill: Color, text: Color)? {
         if absence != nil { return (Color(.secondarySystemBackground), .secondary) }
@@ -418,12 +415,10 @@ private struct ShiftLabel: View {
     @ViewBuilder private var content: some View {
         if let absence {
             Image(systemName: Palette.symbol(absence))
-        } else if let custom = shift?.custom {
-            Text("\(clock(custom.start))\n\(clock(custom.end))").font(.caption.weight(.semibold)).lineLimit(2)
-        } else if let type {
-            Text(isSmall ? type.shortTitle(among: settings.shifts) : type.title)
-                .font(.subheadline.weight(.semibold))
-                .lineLimit(type.title.contains(" ") ? 2 : 1)
+        } else if let shift {
+            // Every shift shows its hours; the colour says which shift it is.
+            let hours = settings.hours(shift)
+            Text("\(clock(hours.start))\n\(clock(hours.end))").font(.caption.weight(.semibold)).monospacedDigit().lineLimit(2)
         } else {
             Text("–")
         }
