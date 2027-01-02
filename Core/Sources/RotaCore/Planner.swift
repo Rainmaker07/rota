@@ -318,6 +318,7 @@ struct Planner {
             cost = total
             if cost < bestCost - 1e-6 { best = days; bestCost = cost }
         }
+        for d in best.indices { centreBreaks(&best[d], &random) }
         return (best.map(finished), bestCost)
     }
 

@@ -43,6 +43,21 @@ final class PlannerTests: XCTestCase {
         }
     }
 
+    func testBreaksSitInTheMiddleWhereTheyCan() {
+        var settings = Settings()
+        settings.peopleOnBreakAtOnce = 2
+        let plan = Planner.plan(settings: settings, people: people, rota: rota(week), seed: 1)
+        check(plan)
+        // Two early and two late can be exactly in the middle every day, and nobody else is
+        // more than half an hour away from it.
+        for day in plan.days {
+            let offsets = day.people.compactMap(\.breakOffset).map(abs)
+            XCTAssertEqual(offsets.filter { $0 == 0 }.count, min(2, day.people.filter { $0.kind == "early" }.count)
+                + min(2, day.people.filter { $0.kind == "late" }.count), "day \(day.day): \(offsets)")
+            XCTAssertLessThanOrEqual(offsets.max() ?? 0, 30, "day \(day.day): \(offsets)")
+        }
+    }
+
     func testNormalWeekIsFair() {
         for seed in UInt64(1)...3 {
             let plan = Planner.plan(settings: Settings(), people: people, rota: rota(week), seed: seed)
@@ -190,14 +205,14 @@ final class PlannerTests: XCTestCase {
         settings.peopleOnBreakAtOnce = 4
         let plan = Planner.plan(settings: settings, people: people, rota: rota(week), seed: 1)
         print("OFFICE loose", plan.days.map(mostAway))
-        // Two at once is fine while early and late are both in, as more people are left than in the evening.
-        XCTAssertLessThanOrEqual(plan.days.map(mostAway).max()!, 2)
+        // With a loose limit, breaks share the middle of the shift. Back office still doesn't
+        // pile on: more than two are only away together when they are all on their break.
         for day in plan.days {
             for time in stride(from: 11 * 60, to: 20 * 60, by: slotMinutes) {
                 func on(_ spans: [TimeSpan]) -> Bool { spans.contains { $0.start <= time && time < $0.end } }
                 let away = day.people.filter { on($0.spans(.breakTime) + $0.spans(.backOffice)) }.count
-                let there = day.people.filter { on([$0.hours]) }.count - away
-                XCTAssertTrue(away < 2 || there >= 2, "day \(day.day) at \(clock(time))")
+                let resting = day.people.filter { on($0.spans(.breakTime)) }.count
+                XCTAssertTrue(away <= 2 || resting == away, "day \(day.day) at \(clock(time))")
             }
         }
     }

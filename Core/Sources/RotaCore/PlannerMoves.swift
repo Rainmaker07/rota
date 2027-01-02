@@ -217,6 +217,66 @@ extension Planner {
         return true
     }
 
+    /// The last step: every break that can go to the middle of its shift, or nearer to it, does.
+    /// It only moves where that costs nobody anything else.
+    func centreBreaks<R: RandomNumberGenerator>(_ day: inout Day, _ random: inout R) {
+        func distance(_ day: Day, _ w: Int) -> Int {
+            day.breakStart[w].map { abs(day.workers[w].doubledOffset($0)) } ?? 0
+        }
+        var moved = true
+        while moved {
+            moved = false
+            // Whoever is furthest from the middle first.
+            let order = day.workers.indices.sorted { distance(day, $0) > distance(day, $1) }
+            for w in order where distance(day, w) > 1 {
+                let closer = breakOptions(day, w).filter { abs(day.workers[w].doubledOffset($0)) < distance(day, w) }
+                    .sorted { abs(day.workers[w].doubledOffset($0)) < abs(day.workers[w].doubledOffset($1)) }
+                search: for start in closer {
+                    // Back office time that has to make way lands at random, so try a few times.
+                    for _ in 0..<24 {
+                        var trial = day
+                        place(&trial, breakOf: w, at: start, &random)
+                        fillTurns(&trial, &random)
+                        guard trial.respectsLocks, costsNothingElse(trial, than: day) else { continue }
+                        day = trial
+                        moved = true
+                        break search
+                    }
+                }
+            }
+        }
+    }
+
+    private func costsNothingElse(_ new: Day, than old: Day) -> Bool {
+        let facts = new.facts
+        func unfilled(_ day: Day) -> Int { day.turns.reduce(0) { $0 + $1.people - $1.servers.count } }
+        guard unfilled(new) <= unfilled(old) else { return false }
+        for w in facts.workers.indices {
+            let slots = facts.workers[w].slots
+            // Everyone keeps as much time with customers and in the back office as before.
+            for state in [Slot.customers, .office] where new.count(state, w, slots) != old.count(state, w, slots) {
+                return false
+            }
+        }
+        // Back office stays where the most people are left, and no more are away together than
+        // the limit, or than before once back office is among them.
+        var scarceNew = 0, scarceOld = 0
+        for slot in facts.window {
+            func away(_ day: Day) -> (resting: Int, office: Int) {
+                facts.workers.indices.reduce(into: (0, 0)) { sum, w in
+                    if day[w, slot] == .pause { sum.0 += 1 } else if day[w, slot] == .office { sum.1 += 1 }
+                }
+            }
+            let now = away(new), before = away(old)
+            if now.resting > max(before.resting, settings.peopleOnBreakAtOnce) { return false }
+            if now.office > 0, now.resting + now.office > max(1, before.resting + before.office) { return false }
+            if now.office < facts.officeNeed[slot], now.office < before.office { return false }
+            scarceNew += now.office * (facts.fullHouse - facts.atWork[slot])
+            scarceOld += before.office * (facts.fullHouse - facts.atWork[slot])
+        }
+        return scarceNew <= scarceOld
+    }
+
     /// Two people trade how early or late their breaks are.
     private func swapBreaks<R: RandomNumberGenerator>(_ day: inout Day, _ random: inout R) -> Bool {
         let one = Int.random(in: 0..<day.workers.count, using: &random)
