@@ -37,6 +37,10 @@ struct Person: Codable, Identifiable, Hashable {
     var rosterName: String?
     /// The area of the shop they look after. Nil lets the app choose day by day.
     var area: UUID?
+    /// Contract and time off, for making rotas. Nil until someone fills it in.
+    var work: WorkDetails?
+
+    var workDetails: WorkDetails { work ?? WorkDetails() }
 }
 
 /// Why someone who would normally work is away.
@@ -174,6 +178,13 @@ struct Settings: Codable, Hashable {
     /// What gets done every morning and evening by whoever is there.
     var morningList: [String] = []
     var eveningList: [String] = []
+    /// People needed by weekday, for making rotas.
+    var staffing: [Int: Staffing] = [:]
+    var extraDays: [ExtraDay] = []
+    /// The shortest day a made rota gives anyone.
+    var minShiftMinutes = 4 * 60
+    /// The months made here, such as "2027-02". Their hours are carried over.
+    var rotaMonths: Set<String> = []
 
     func backOfficeWeek(_ person: UUID) -> Int? { backOfficeWeekByPerson[person] ?? backOfficeWeek }
 
@@ -203,6 +214,7 @@ struct Settings: Codable, Hashable {
         result.tasks.sort { $0.id.uuidString < $1.id.uuidString }
         result.checksWorkingTime = true
         result.importMarker = ""
+        (result.staffing, result.extraDays, result.rotaMonths, result.minShiftMinutes) = ([:], [], [], 0)
         return result
     }
 
@@ -256,6 +268,10 @@ extension Settings {
         areas = try values.read(.areas, or: [])
         morningList = try values.read(.morningList, or: [])
         eveningList = try values.read(.eveningList, or: [])
+        staffing = try values.read(.staffing, or: [:])
+        extraDays = try values.read(.extraDays, or: [])
+        minShiftMinutes = try values.read(.minShiftMinutes, or: 4 * 60)
+        rotaMonths = try values.read(.rotaMonths, or: [])
     }
 }
 

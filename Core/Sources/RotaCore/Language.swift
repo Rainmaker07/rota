@@ -310,4 +310,116 @@ let german: [String: String] = [
     "Checklists": "Checklisten",
     "Show the time on my sheet": "Uhrzeit auf meinem Blatt zeigen",
     "Printed under every day on your own sheet, to cross off.": "Steht auf deinem Blatt unter jedem Tag, zum Durchstreichen.",
+    "Full time":
+        "Vollzeit",
+    "Part time":
+        "Teilzeit",
+    "Temp":
+        "Aushilfe",
+    "Can’t work":
+        "Kann nicht",
+    "Would like off":
+        "Wunschfrei",
+    "Nobody is marked as having keys, so opening and closing are not checked for them.":
+        "Niemand ist mit Schlüssel markiert, daher wird das beim Öffnen und Schließen nicht geprüft.",
+    "no key to close":
+        "kein Schlüssel zum Schließen",
+    "no key to open":
+        "kein Schlüssel zum Öffnen",
+    "{} has an early shift after a late one: {}×":
+        "{} hat Früh nach Spät: {}×",
+    "{} has no Saturday off.":
+        "{} hat keinen freien Samstag.",
+    "{} of {} people":
+        "{} von {} Personen",
+    "{} of {} to close":
+        "{} von {} zum Schließen",
+    "{} of {} to open":
+        "{} von {} zum Öffnen",
+    "{} wished to be off: {}":
+        "{} hatte Wunschfrei: {}",
+    "{} works more than 5 days in a row.":
+        "{} arbeitet mehr als 5 Tage am Stück.",
+    "Hours":
+        "Stunden",
+    "Rota":
+        "Dienstplan",
+    "Month":
+        "Monat",
+    "Making the rota…":
+        "Dienstplan wird erstellt…",
+    "Make it again":
+        "Neu erstellen",
+    "Make the rota":
+        "Dienstplan erstellen",
+    "A month is the weeks that start in it. Days before today, holidays and sick days stay as they are. Set contracts and time off under Set-up, Team, and how many people you need under Staffing.":
+        "Ein Monat sind die Wochen, die in ihm beginnen. Tage vor heute, Urlaub und Krankheit bleiben. Verträge und freie Tage stellst du unter Einstellungen, Team ein, den Bedarf unter Besetzung.",
+    "To check":
+        "Bitte prüfen",
+    "Monthly rota":
+        "Monatsdienstplan",
+    "Monthly rota…":
+        "Monatsdienstplan…",
+    "Replace the shifts of {}?":
+        "Schichten im {} ersetzen?",
+    "Days from today on are made anew. Undo brings the old ones back.":
+        "Tage ab heute werden neu erstellt. Widerrufen holt die alten zurück.",
+    "{} of {} h":
+        "{} von {} Std.",
+    "Carried on: {} h":
+        "Übertrag: {} Std.",
+    "Hours are without breaks. Holidays, sick days and public holidays count, except for temps.":
+        "Stunden ohne Pausen. Urlaub, Krankheit und Feiertage zählen, außer bei Aushilfen.",
+    "Look and change":
+        "Ansehen und ändern",
+    "Rota {}":
+        "Dienstplan {}",
+    "Contract":
+        "Vertrag",
+    "Hours a month":
+        "Stunden im Monat",
+    "Hours a week":
+        "Stunden pro Woche",
+    "Days a week at most":
+        "Höchstens Tage pro Woche",
+    "Has keys":
+        "Hat Schlüssel",
+    "Extra hours so far":
+        "Bisherige Überstunden",
+    "Shifts they can work":
+        "Mögliche Schichten",
+    "Never works on":
+        "Arbeitet nie am",
+    "From":
+        "Von",
+    "To":
+        "Bis",
+    "Kind":
+        "Art",
+    "Holidays and days off":
+        "Urlaub und freie Tage",
+    "“Can’t work” is never broken. “Would like off” is granted where possible.":
+        "„Kann nicht“ wird immer eingehalten. „Wunschfrei“ wird erfüllt, wenn es geht.",
+    "Contract and time off":
+        "Vertrag und freie Tage",
+    "People":
+        "Personen",
+    "To open":
+        "Zum Öffnen",
+    "To close":
+        "Zum Schließen",
+    "Date":
+        "Datum",
+    "Add one person on this date":
+        "An diesem Datum eine Person mehr",
+    "Busy dates":
+        "Tage mit mehr Bedarf",
+    "Add a date again for each further person.":
+        "Für jede weitere Person das Datum erneut hinzufügen.",
+    "Shortest day":
+        "Kürzester Dienst",
+    "Where hours call for it, a made rota shortens shifts, but not below this.":
+        "Wenn die Stunden es verlangen, kürzt der Dienstplan Schichten, aber nicht darunter.",
+    "Staffing":
+        "Besetzung",
 ]

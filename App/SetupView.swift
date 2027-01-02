@@ -12,6 +12,7 @@ struct SetupView: View {
                 Section {
                     page(tr("Team"), "person.2.fill", people(store.data.people.count)) { TeamPage() }
                     page(tr("Shifts and open days"), "clock.fill", settings.shifts.map(\.title).joined(separator: ", ")) { ShiftsPage() }
+                    page(tr("Staffing"), "person.3.fill", "") { StaffingPage() }
                 }
                 Section {
                     page(tr("Areas"), "mappin.and.ellipse", "\(settings.areas.count)") { AreasPage() }

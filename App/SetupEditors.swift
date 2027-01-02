@@ -119,6 +119,9 @@ struct PersonEditor: View {
                 TextField(tr("Name"), text: $name)
                     .onSubmit { store.rename(person, to: name) }
             }
+            Section {
+                NavigationLink(tr("Contract and time off")) { WorkPage(person: person.id) }
+            }
             if !store.data.settings.areas.isEmpty, let index {
                 Section {
                     Picker(tr("Area"), selection: $store.data.people[index].area) {
@@ -169,7 +172,7 @@ struct PersonEditor: View {
         }
         .navigationTitle(index.map { store.data.people[$0].name } ?? person.name)
         .navigationBarTitleDisplayMode(.inline)
-        .onAppear { name = person.name }
+        .onAppear { name = index.map { store.data.people[$0].name } ?? person.name }
         .onDisappear { store.rename(person, to: name) }
     }
 

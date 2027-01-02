@@ -261,6 +261,29 @@ final class Store: ObservableObject {
         if has(currentBrush, person, day) { paint(.off, person, day) } else { paint(person, day) }
     }
 
+    // MARK: Monthly rota
+
+    var rotaMaker: RotaMaker {
+        RotaMaker(people: data.people, settings: data.settings, rotas: data.rotas, calendar: Week.calendar)
+    }
+
+    func hasShifts(inMonth month: String) -> Bool {
+        rotaMondays(month, Week.calendar).contains { data.rotas[Week.key($0)]?.days.isEmpty == false }
+    }
+
+    func makeRota(_ month: String) async {
+        let maker = rotaMaker, from = dayKey(today, Week.calendar), before = data
+        let result = await Task.detached(priority: .userInitiated) {
+            maker.make(month, today: from, seed: UInt64.random(in: 1...UInt64.max))
+        }.value
+        // Something changed meanwhile, so the rota no longer fits.
+        guard data == before else { return }
+        var changed = data
+        changed.rotas.merge(result.weeks) { _, new in new }
+        changed.settings.rotaMonths.insert(month)
+        data = changed
+    }
+
     // MARK: Whole weeks
 
     private var lastWeekRota: WeekRota? { data.rotas[Week.key(lastMonday)] }
