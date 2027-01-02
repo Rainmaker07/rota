@@ -32,7 +32,6 @@ struct WeekView: View {
                     } else {
                         header
                         if showsEvents { eventRow }
-                        if store.data.settings.goodsIn.isOn { deliveryRow }
                         ForEach(store.data.people) { person in
                             WeekRow(person: person, isStacked: isStacked,
                                     warned: Set(warnings.filter { $0.personID == person.id }.map(\.day)),
@@ -93,6 +92,16 @@ struct WeekView: View {
                 UndoButton()
                 Divider()
                 Button(tr("Monthly rota…"), systemImage: "calendar") { makesRota = true }
+                if store.data.settings.goodsIn.isOn {
+                    // The usual delivery days are in Set-up. This is for the odd one that falls through.
+                    Menu(tr("No delivery this week"), systemImage: "shippingbox") {
+                        ForEach(store.openDays.filter { store.data.settings.goodsIn.isDue(on: $0) }, id: \.self) { day in
+                            Toggle(Week.names[day], isOn: Binding { store.rota.noGoods.contains(day) } set: { _ in
+                                store.toggleDelivery(day)
+                            })
+                        }
+                    }
+                }
                 Button(tr("Import rota"), systemImage: "doc.viewfinder") { imports = true }
                 Button(tr("Copy last week"), systemImage: "doc.on.doc") { asksToCopy = true }
                     .disabled(!store.canCopyLastWeek)
@@ -125,34 +134,6 @@ struct WeekView: View {
                     }
                     .buttonStyle(.plain)
                     .accessibilityLabel(tr("Event on {}", Week.names[day]))
-                    .accessibilityAddTraits(isOn ? .isSelected : [])
-                }
-            }
-        }
-    }
-
-    /// Untick a day when no delivery comes.
-    private var deliveryRow: some View {
-        VStack(alignment: .leading, spacing: 2) {
-            if isStacked { Text(tr("GI")).font(.footnote.weight(.semibold)) }
-            HStack(spacing: 6) {
-                if !isStacked {
-                    Text(tr("GI")).font(.footnote.weight(.semibold)).frame(width: WeekRow.nameWidth, alignment: .leading)
-                }
-                ForEach(store.openDays, id: \.self) { day in
-                    let isDue = store.data.settings.goodsIn.isDue(on: day)
-                    let isOn = isDue && !store.rota.noGoods.contains(day)
-                    Button { store.toggleDelivery(day) } label: {
-                        Image(systemName: isOn ? "checkmark.square.fill" : "square")
-                            .font(.title3)
-                            .foregroundStyle(isOn ? Palette.blue : Color.secondary)
-                            .frame(maxWidth: .infinity, minHeight: 44)
-                            .contentShape(Rectangle())
-                    }
-                    .buttonStyle(.plain)
-                    .disabled(!isDue)
-                    .opacity(isDue ? 1 : 0.3)
-                    .accessibilityLabel(tr("Delivery on {}", Week.names[day]))
                     .accessibilityAddTraits(isOn ? .isSelected : [])
                 }
             }

@@ -361,12 +361,12 @@ private struct GoodsPage: View {
                     SpanRows(span: $store.data.settings.goodsIn.span)
                 }
             } footer: {
-                Text(tr("The day plan gives this many people goods in, and a made rota has them at work for it. For a single day without a delivery, untick it in Week."))
+                Text(tr("The day plan gives this many people goods in, and a made rota has them at work for it. For a single day without a delivery, use the menu in Week."))
             }
             if store.data.settings.goodsIn.isOn {
-                Section(tr("Days without deliveries")) {
+                Section(tr("Delivery days")) {
                     ForEach(store.openDays, id: \.self) { day in
-                        CheckRow(title: Week.names[day], isOn: store.data.settings.goodsIn.offDays.contains(day)) {
+                        CheckRow(title: Week.names[day], isOn: !store.data.settings.goodsIn.offDays.contains(day)) {
                             store.data.settings.goodsIn.offDays.formSymmetricDifference([day])
                         }
                     }

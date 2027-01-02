@@ -464,14 +464,8 @@ let german: [String: String] = [
         "Auf {}",
     "Goods in needs people":
         "Wareneingang braucht Leute",
-    "Days without deliveries":
-        "Tage ohne Lieferung",
-    "The day plan gives this many people goods in, and a made rota has them at work for it. For a single day without a delivery, untick it in Week.":
-        "Der Tagesplan teilt so viele Personen zum Wareneingang ein, und der Dienstplan hat sie dafür da. Für einen einzelnen Tag ohne Lieferung nimm in der Woche den Haken weg.",
-    "Delivery on {}":
-        "Lieferung am {}",
-    "GI":
-        "WE",
+    "The day plan gives this many people goods in, and a made rota has them at work for it. For a single day without a delivery, use the menu in Week.":
+        "Der Tagesplan teilt so viele Personen zum Wareneingang ein, und der Dienstplan hat sie dafür da. Für einen einzelnen Tag ohne Lieferung gibt es das Menü in der Woche.",
     "Full back office day":
         "Ganzer Backoffice-Tag",
     "For managers. Tick this on a shift to use it for a whole day in the back office.":
@@ -502,4 +496,5 @@ let german: [String: String] = [
     "No usual floor": "Ohne feste Etage",
     "Nothing ticked means the app chooses.": "Ohne Häkchen wählt die App.",
     "Goods in team": "Wareneingangsteam",
+    "Apprentice": "Auszubildende/r", "Delivery days": "Liefertage", "No delivery this week": "Keine Lieferung diese Woche",
 ]

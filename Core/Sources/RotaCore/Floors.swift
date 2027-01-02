@@ -14,7 +14,7 @@ struct Floor: Codable, Identifiable, Hashable {
 
 enum Role: String, Codable, CaseIterable, Hashable {
     /// In the order the team is listed in.
-    case manager, deputy, floorManager, deputyFloorManager, bookseller, helper
+    case manager, deputy, floorManager, deputyFloorManager, bookseller, apprentice, helper
 
     /// One of these should be there every day.
     var leadsShop: Bool { self == .manager || self == .deputy }
@@ -32,6 +32,7 @@ enum Role: String, Codable, CaseIterable, Hashable {
         case .floorManager: return tr("Floor manager")
         case .deputyFloorManager: return tr("Deputy floor manager")
         case .bookseller: return tr("Bookseller")
+        case .apprentice: return tr("Apprentice")
         case .helper: return tr("Helper")
         }
     }
