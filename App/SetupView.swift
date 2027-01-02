@@ -15,6 +15,7 @@ struct SetupView: View {
                 }
                 Section {
                     page(tr("Areas"), "mappin.and.ellipse", "\(settings.areas.count)") { AreasPage() }
+                    page(tr("Checklists"), "list.bullet.clipboard", "") { ListsPage() }
                     page(tr("Tasks"), "checklist", "\(settings.tasks.count)",
                          warns: settings.tasks.contains { $0.isNever(openDays: settings.openDays) }) { TasksPage() }
                     page(tr("Customers"), "person.wave.2.fill", timesText(settings.customerTimes),
@@ -252,6 +253,27 @@ private struct AreasPage: View {
         let name = newName.trimmingCharacters(in: .whitespacesAndNewlines)
         if !name.isEmpty { store.data.settings.areas.append(Area(name: name)) }
         newName = ""
+    }
+}
+
+private struct ListsPage: View {
+    @EnvironmentObject private var store: Store
+
+    var body: some View {
+        Form {
+            list(tr("Mornings"), $store.data.settings.morningList)
+            list(tr("Evenings"), $store.data.settings.eveningList)
+        }
+    }
+
+    private func list(_ title: String, _ text: Binding<String>) -> some View {
+        Section {
+            TextField(tr("One thing per line"), text: text, axis: .vertical).lineLimit(5...)
+        } header: {
+            Text(title)
+        } footer: {
+            Text(tr("Printed under the day on your own sheet, to cross off."))
+        }
     }
 }
 

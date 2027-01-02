@@ -72,11 +72,16 @@ struct PersonDay: Codable, Hashable, Identifiable {
 
     /// Such as "Open up 08:00", in time order, with tasks that have no time last.
     var taskTexts: [String] {
+        orderedTasks.map { task in task.start.map { "\(taskName(task.title)) \(clock($0))" } ?? taskName(task.title) }
+    }
+
+    /// Their tasks, by start time, those without one last.
+    var orderedTasks: [(title: String, start: Int?)] {
         let timed = blocks.filter { $0.activity == .task }.map { (title: $0.title, start: Optional($0.span.start)) }
         return (timed + duties.map { (title: $0.title, start: $0.start) })
             .enumerated()
             .sorted { ($0.element.start ?? .max, $0.offset) < ($1.element.start ?? .max, $1.offset) }
-            .map { item in item.element.start.map { "\(taskName(item.element.title)) \(clock($0))" } ?? taskName(item.element.title) }
+            .map(\.element)
     }
 
     /// Such as "Tidy: Crime, Travel". Empty when they tidy nothing.

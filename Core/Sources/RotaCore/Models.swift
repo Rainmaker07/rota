@@ -168,6 +168,9 @@ struct Settings: Codable, Hashable {
     var importMarker = "R-1. OG"
     /// The areas of the shop.
     var areas: [Area] = []
+    /// What gets done in the morning and in the evening by whoever is there, one thing a line.
+    var morningList = ""
+    var eveningList = ""
 
     func backOfficeWeek(_ person: UUID) -> Int? { backOfficeWeekByPerson[person] ?? backOfficeWeek }
 
@@ -248,6 +251,8 @@ extension Settings {
         checksWorkingTime = try values.read(.checksWorkingTime, or: true)
         importMarker = try values.read(.importMarker, or: "R-1. OG")
         areas = try values.read(.areas, or: [])
+        morningList = try values.read(.morningList, or: "")
+        eveningList = try values.read(.eveningList, or: "")
     }
 }
 

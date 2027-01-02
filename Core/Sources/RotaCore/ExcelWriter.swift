@@ -3,12 +3,24 @@ import Foundation
 /// Writes a real .xlsx workbook (a zip of XML files) with one sheet per table.
 enum ExcelWriter {
     static func workbook(_ tables: [ExportTable]) -> Data {
+        package(names: tables.map(\.sheetName), styles: styles(main), sheets: tables.map { sheet($0, main) })
+    }
+
+    /// The team's own sheet, one per day.
+    static func workbook(_ pages: [(name: String, page: SheetPage)]) -> Data {
+        var styles: [SheetPage.Style] = []
+        let sheets = pages.map { sheet($0.page, &styles) }
+        return package(names: pages.map(\.name), styles: self.styles(styles), sheets: sheets)
+    }
+
+    private static let main = "http://schemas.openxmlformats.org/spreadsheetml/2006/main"
+
+    private static func package(names: [String], styles: String, sheets: [String]) -> Data {
         var zip = ZipWriter()
         let head = #"<?xml version="1.0" encoding="UTF-8" standalone="yes"?>"# + "\n"
-        let main = "http://schemas.openxmlformats.org/spreadsheetml/2006/main"
         let rel = "http://schemas.openxmlformats.org/officeDocument/2006/relationships"
         let package = "http://schemas.openxmlformats.org/package/2006"
-        let numbers = tables.indices.map { $0 + 1 }
+        let numbers = names.indices.map { $0 + 1 }
 
         zip.add("[Content_Types].xml", head + "<Types xmlns=\"\(package)/content-types\">"
             + #"<Default Extension="rels" ContentType="application/vnd.openxmlformats-package.relationships+xml"/>"#
@@ -20,14 +32,14 @@ enum ExcelWriter {
         zip.add("_rels/.rels", head + "<Relationships xmlns=\"\(package)/relationships\">"
             + "<Relationship Id=\"rId1\" Type=\"\(rel)/officeDocument\" Target=\"xl/workbook.xml\"/></Relationships>")
         zip.add("xl/workbook.xml", head + "<workbook xmlns=\"\(main)\" xmlns:r=\"\(rel)\"><sheets>"
-            + zip2(numbers, tables).map { "<sheet name=\"\(escape($1.sheetName))\" sheetId=\"\($0)\" r:id=\"rId\($0)\"/>" }.joined()
+            + zip2(numbers, names).map { "<sheet name=\"\(escape($1))\" sheetId=\"\($0)\" r:id=\"rId\($0)\"/>" }.joined()
             + "</sheets></workbook>")
         zip.add("xl/_rels/workbook.xml.rels", head + "<Relationships xmlns=\"\(package)/relationships\">"
             + numbers.map { "<Relationship Id=\"rId\($0)\" Type=\"\(rel)/worksheet\" Target=\"worksheets/sheet\($0).xml\"/>" }.joined()
-            + "<Relationship Id=\"rId\(tables.count + 1)\" Type=\"\(rel)/styles\" Target=\"styles.xml\"/></Relationships>")
-        zip.add("xl/styles.xml", head + styles(main))
-        for (number, table) in zip2(numbers, tables) {
-            zip.add("xl/worksheets/sheet\(number).xml", head + sheet(table, main))
+            + "<Relationship Id=\"rId\(names.count + 1)\" Type=\"\(rel)/styles\" Target=\"styles.xml\"/></Relationships>")
+        zip.add("xl/styles.xml", head + styles)
+        for (number, sheet) in zip2(numbers, sheets) {
+            zip.add("xl/worksheets/sheet\(number).xml", head + sheet)
         }
         return zip.finish()
     }
@@ -92,6 +104,75 @@ enum ExcelWriter {
             + "<sheetData>\(body)</sheetData>"
             + "<pageMargins left=\"0.4\" right=\"0.4\" top=\"0.4\" bottom=\"0.4\" header=\"0.2\" footer=\"0.2\"/>"
             + "<pageSetup paperSize=\"9\" orientation=\"landscape\" fitToWidth=\"1\" fitToHeight=\"1\"/></worksheet>"
+    }
+
+    private static func styles(_ used: [SheetPage.Style]) -> String {
+        struct Font: Hashable { var size: Double, bold: Bool, underline: Bool }
+        var fonts = [Font(size: 11, bold: false, underline: false)], borders: [SheetPage.Edges] = [[]]
+        func index<T: Equatable>(_ item: T, in list: inout [T]) -> Int {
+            if let index = list.firstIndex(of: item) { return index }
+            list.append(item)
+            return list.count - 1
+        }
+        var formats = "<xf numFmtId=\"0\" fontId=\"0\" fillId=\"0\" borderId=\"0\" xfId=\"0\"/>"
+        for style in used {
+            let font = index(Font(size: style.size, bold: style.bold, underline: style.underline), in: &fonts)
+            let border = index(style.edges, in: &borders)
+            // Boxed names and times wrap. A long task line gets smaller instead, to stay on its line.
+            let alignment = style.centered ? "horizontal=\"center\" vertical=\"center\" wrapText=\"1\""
+                : style.edges.isEmpty ? "vertical=\"center\"" : "vertical=\"center\" shrinkToFit=\"1\""
+            formats += "<xf numFmtId=\"49\" fontId=\"\(font)\" fillId=\"0\" borderId=\"\(border)\" xfId=\"0\" applyNumberFormat=\"1\" applyFont=\"1\" applyBorder=\"1\" applyAlignment=\"1\"><alignment \(alignment)/></xf>"
+        }
+        let fontList = fonts.map {
+            "<font>\($0.bold ? "<b/>" : "")\($0.underline ? "<u/>" : "")<sz val=\"\($0.size)\"/><color rgb=\"FF000000\"/><name val=\"Calibri\"/><family val=\"2\"/></font>"
+        }.joined()
+        let borderList = borders.map { edges in
+            "<border>" + [("left", SheetPage.Edges.left), ("right", .right), ("top", .top), ("bottom", .bottom)].map { name, edge in
+                edges.contains(edge) ? "<\(name) style=\"thin\"><color rgb=\"FF000000\"/></\(name)>" : "<\(name)/>"
+            }.joined() + "<diagonal/></border>"
+        }.joined()
+        return "<styleSheet xmlns=\"\(main)\">"
+            + "<fonts count=\"\(fonts.count)\">\(fontList)</fonts>"
+            + "<fills count=\"2\"><fill><patternFill patternType=\"none\"/></fill><fill><patternFill patternType=\"gray125\"/></fill></fills>"
+            + "<borders count=\"\(borders.count)\">\(borderList)</borders>"
+            + "<cellStyleXfs count=\"1\"><xf numFmtId=\"0\" fontId=\"0\" fillId=\"0\" borderId=\"0\"/></cellStyleXfs>"
+            + "<cellXfs count=\"\(used.count + 1)\">\(formats)</cellXfs>"
+            + "<cellStyles count=\"1\"><cellStyle name=\"Normal\" xfId=\"0\" builtinId=\"0\"/></cellStyles></styleSheet>"
+    }
+
+    private static func sheet(_ page: SheetPage, _ styles: inout [SheetPage.Style]) -> String {
+        var cells = page.rows.map { _ in [Int: String]() }
+        var merges: [String] = []
+        for (number, row) in page.rows.enumerated() {
+            for cell in row.cells {
+                if !styles.contains(cell.style) { styles.append(cell.style) }
+                let style = styles.firstIndex(of: cell.style)! + 1
+                let column = columnName(cell.column)
+                if cell.rows > 1 { merges.append("\(column)\(number + 1):\(column)\(number + cell.rows)") }
+                // The cells under a merged one carry its border.
+                for below in 0..<cell.rows {
+                    let name = "\(column)\(number + below + 1)"
+                    cells[number + below][cell.column] = below == 0 && !cell.text.isEmpty
+                        ? "<c r=\"\(name)\" s=\"\(style)\" t=\"inlineStr\"><is><t xml:space=\"preserve\">\(escape(cell.text))</t></is></c>"
+                        : "<c r=\"\(name)\" s=\"\(style)\"/>"
+                }
+            }
+        }
+        let body = page.rows.enumerated().map { number, row in
+            "<row r=\"\(number + 1)\" ht=\"\(row.height)\" customHeight=\"1\">"
+                + cells[number].sorted { $0.key < $1.key }.map(\.value).joined() + "</row>"
+        }.joined()
+        let columns = page.widths.enumerated().map { index, width in
+            "<col min=\"\(index + 1)\" max=\"\(index + 1)\" width=\"\(width)\" customWidth=\"1\"/>"
+        }.joined()
+        let merged = merges.map { "<mergeCell ref=\"\($0)\"/>" }.joined()
+        var xml = "<worksheet xmlns=\"\(main)\"><sheetPr><pageSetUpPr fitToPage=\"1\"/></sheetPr>"
+        xml += "<sheetViews><sheetView workbookViewId=\"0\" showGridLines=\"0\"/></sheetViews>"
+        xml += "<cols>\(columns)</cols><sheetData>\(body)</sheetData>"
+        if !merges.isEmpty { xml += "<mergeCells count=\"\(merges.count)\">\(merged)</mergeCells>" }
+        xml += "<pageMargins left=\"0.25\" right=\"0.25\" top=\"0.5\" bottom=\"0.5\" header=\"0.2\" footer=\"0.2\"/>"
+        xml += "<pageSetup paperSize=\"9\" orientation=\"portrait\" fitToWidth=\"1\" fitToHeight=\"1\"/></worksheet>"
+        return xml
     }
 
     static func columnName(_ index: Int) -> String {

@@ -5,6 +5,56 @@ enum PDFWriter {
     private static let page = CGRect(x: 0, y: 0, width: 842, height: 595)
     private static let margin: CGFloat = 34
 
+    /// The team's own sheet: one portrait page a day, shrunk as a whole if the day is long.
+    static func document(_ pages: [SheetPage]) -> Data {
+        let portrait = CGRect(x: 0, y: 0, width: 595, height: 842)
+        return UIGraphicsPDFRenderer(bounds: portrait).pdfData { context in
+            for sheet in pages {
+                context.beginPage()
+                draw(sheet, in: portrait.insetBy(dx: 18, dy: 36), context.cgContext)
+            }
+        }
+    }
+
+    private static func draw(_ sheet: SheetPage, in area: CGRect, _ context: CGContext) {
+        // Excel's character widths, in points.
+        let widths = sheet.widths.map { CGFloat($0 * 5.25 + 3.75) }
+        let lefts = widths.indices.map { widths[..<$0].reduce(0, +) }
+        let total = widths.reduce(0, +)
+        let height = CGFloat(sheet.rows.reduce(0) { $0 + $1.height })
+        let scale = min(1, area.width / total, area.height / max(1, height))
+        context.saveGState()
+        context.translateBy(x: area.minX + (area.width - total * scale) / 2, y: area.minY)
+        context.scaleBy(x: scale, y: scale)
+        context.setLineWidth(0.8)
+        UIColor.black.setStroke()
+        var y: CGFloat = 0
+        for (number, row) in sheet.rows.enumerated() {
+            for cell in row.cells {
+                let style = cell.style
+                let tall = CGFloat(sheet.rows[number..<number + cell.rows].reduce(0) { $0 + $1.height })
+                var box = CGRect(x: lefts[cell.column], y: y, width: widths[cell.column], height: tall)
+                for (edge, from, to) in [(SheetPage.Edges.left, CGPoint(x: box.minX, y: box.minY), CGPoint(x: box.minX, y: box.maxY)),
+                                         (.right, CGPoint(x: box.maxX, y: box.minY), CGPoint(x: box.maxX, y: box.maxY)),
+                                         (.top, CGPoint(x: box.minX, y: box.minY), CGPoint(x: box.maxX, y: box.minY)),
+                                         (.bottom, CGPoint(x: box.minX, y: box.maxY), CGPoint(x: box.maxX, y: box.maxY))]
+                where style.edges.contains(edge) {
+                    context.strokeLineSegments(between: [from, to])
+                }
+                // As in Excel, free text runs on over empty cells beside it.
+                if style.edges.isEmpty {
+                    let next = row.cells.map(\.column).filter { $0 > cell.column }.min()
+                    box.size.width = (next.map { lefts[$0] } ?? total) - box.minX
+                }
+                text(cell.text, size: CGFloat(style.size), bold: style.bold, color: .black,
+                     in: box.insetBy(dx: 3, dy: 0), centered: true, underline: style.underline,
+                     alignment: style.centered ? .center : .left)
+            }
+            y += CGFloat(row.height)
+        }
+        context.restoreGState()
+    }
+
     static func document(_ tables: [ExportTable]) -> Data {
         UIGraphicsPDFRenderer(bounds: page).pdfData { context in
             for table in tables { draw(table, context) }
@@ -70,12 +120,16 @@ enum PDFWriter {
     }
 
     /// Draws text, made smaller if it would not fit its box.
-    private static func text(_ value: String, size: CGFloat, bold: Bool, color: UIColor, in box: CGRect, centered: Bool = false) {
+    private static func text(_ value: String, size: CGFloat, bold: Bool, color: UIColor, in box: CGRect, centered: Bool = false,
+                             underline: Bool = false, alignment: NSTextAlignment = .natural) {
         guard !value.isEmpty else { return }
         var size = size
+        let paragraph = NSMutableParagraphStyle()
+        paragraph.alignment = alignment
         while true {
             let string = NSAttributedString(string: value, attributes: [
                 .font: UIFont.systemFont(ofSize: size, weight: bold ? .semibold : .regular), .foregroundColor: color,
+                .underlineStyle: underline ? NSUnderlineStyle.single.rawValue : 0, .paragraphStyle: paragraph,
             ])
             let options: NSStringDrawingOptions = [.usesLineFragmentOrigin, .usesFontLeading]
             let bounds = string.boundingRect(with: CGSize(width: box.width, height: .greatestFiniteMagnitude),

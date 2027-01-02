@@ -133,8 +133,8 @@ let german: [String: String] = [
     "More": "Mehr",
     "Fill in the usual week": "Übliche Woche eintragen",
     "Save as the usual week": "Als übliche Woche sichern",
-    "Choose one, then tap or swipe across days. Hold a day for other hours.":
-        "Wähle etwas aus und tippe oder wische dann über die Tage. Für andere Zeiten gedrückt halten.",
+    "Choose one, then tap days. Hold a day for other hours.":
+        "Wähle etwas aus und tippe dann auf die Tage. Für andere Zeiten gedrückt halten.",
     "Make this day free": "Diesen Tag freigeben",
     "Holiday": "Urlaub",
     "Sick": "Krank",
@@ -299,4 +299,16 @@ let german: [String: String] = [
         "Alle in der Schicht bekommen sie",
     "Each person on the ticked shifts does it, not just one.":
         "Jede Person in den angehakten Schichten erledigt sie, nicht nur eine.",
+    "My sheet": "Mein Blatt",
+    "Daily staff plan": "Tageseinsatzplan",
+    "Duty": "Dienst",
+    "Office": "BO",
+    "Tidy-up {}": "Aufräumrunde {}",
+    "Tasks (cross off when done)": "Aufgaben (durchstreichen wenn erledigt)",
+    "Mornings": "Morgens",
+    "Evenings": "Abends",
+    "d MMM yyyy": "dd.MM.yyyy",
+    "Checklists": "Checklisten",
+    "One thing per line": "Eine Sache pro Zeile",
+    "Printed under the day on your own sheet, to cross off.": "Steht auf deinem Blatt unter dem Tag, zum Durchstreichen.",
 ]

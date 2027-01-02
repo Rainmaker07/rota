@@ -145,7 +145,7 @@ struct WeekView: View {
     }
 }
 
-/// Choose a shift here, then tap or swipe across days to fill it in.
+/// Choose a shift here, then tap days to fill it in.
 private struct BrushBar: View {
     @EnvironmentObject private var store: Store
 
@@ -169,7 +169,7 @@ private struct BrushBar: View {
                 .padding(.horizontal, 20)
                 .padding(.vertical, 2)
             }
-            Text(tr("Choose one, then tap or swipe across days. Hold a day for other hours."))
+            Text(tr("Choose one, then tap days. Hold a day for other hours."))
                 .font(.footnote)
                 .foregroundStyle(.secondary)
                 .padding(.horizontal, 20)
@@ -211,8 +211,6 @@ private struct WeekRow: View {
     let warned: Set<Int>
     @Binding var editing: ShiftEdit?
 
-    @State private var width: CGFloat = 1
-    @State private var painted: Set<Int> = []
 
     var body: some View {
         Group {
@@ -232,34 +230,6 @@ private struct WeekRow: View {
         HStack(spacing: 6) {
             ForEach(store.openDays, id: \.self) { cell($0) }
         }
-        .background {
-            GeometryReader { space in
-                Color.clear
-                    .onAppear { width = space.size.width }
-                    .onChange(of: space.size.width) { _, new in width = new }
-            }
-        }
-        .modifier(SwipeAcross(moved: paint) {
-            painted = []
-            store.endGroup()
-        })
-    }
-
-    /// Fills every day the swipe has passed over, once.
-    private func paint(from start: CGFloat, to now: CGFloat) {
-        if painted.isEmpty { store.beginGroup() }
-        let from = column(start), to = column(now)
-        for index in min(from, to)...max(from, to) where !painted.contains(index) {
-            painted.insert(index)
-            let day = store.openDays[index]
-            // Special hours only change on purpose, with a tap.
-            if store.rota.shift(person.id, day)?.custom == nil { store.paint(person, day) }
-        }
-    }
-
-    private func column(_ x: CGFloat) -> Int {
-        let count = store.openDays.count
-        return min(count - 1, max(0, Int(x / width * CGFloat(count))))
     }
 
     private func edit(_ day: Int) {

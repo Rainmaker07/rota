@@ -27,14 +27,21 @@ struct ExportTable {
 }
 
 enum ExportLayout: String, CaseIterable, Identifiable {
-    case daySheet, halfHourGrid
+    /// `own` is drawn from a `SheetPage`, the other two from a table.
+    case own, daySheet, halfHourGrid
 
     var id: String { rawValue }
-    var title: String { tr(self == .daySheet ? "Day sheet" : "Half-hour grid") }
+    var title: String {
+        switch self {
+        case .own: return tr("My sheet")
+        case .daySheet: return tr("Day sheet")
+        case .halfHourGrid: return tr("Half-hour grid")
+        }
+    }
 
     func table(_ plan: DayPlan, title: String, sheetName: String) -> ExportTable {
         let title = plan.event == true ? "\(title) · EVT" : title
-        return self == .daySheet
+        return self != .halfHourGrid
             ? Self.daySheet(plan, title: title, sheetName: sheetName)
             : Self.grid(plan, title: title, sheetName: sheetName)
     }

@@ -1,6 +1,6 @@
 import SwiftUI
 
-/// What a tap or swipe puts into the week.
+/// What a tap puts into the week.
 enum Brush: Hashable {
     case shift(ShiftID), off, absence(Absence)
 }
@@ -105,20 +105,14 @@ final class Store: ObservableObject {
 
     private var undoSteps: [SavedData] = []
     private var isUndoing = false
-    /// Set while a swipe is going on. The whole swipe is one step.
-    private var isGrouping = false, groupHasStep = false
 
     var canUndo: Bool { !undoSteps.isEmpty }
 
     private func remember(_ old: SavedData) {
-        guard !isUndoing, !(isGrouping && groupHasStep) else { return }
-        groupHasStep = true
+        guard !isUndoing else { return }
         undoSteps.append(old)
         if undoSteps.count > 50 { undoSteps.removeFirst() }
     }
-
-    func beginGroup() { isGrouping = true; groupHasStep = false }
-    func endGroup() { isGrouping = false }
 
     func undo() {
         guard let last = undoSteps.popLast() else { return }

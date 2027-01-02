@@ -13,19 +13,8 @@ struct ExportView: View {
 
     struct Choice: Hashable {
         var format = Format.pdf
-        var layout = ExportLayout.daySheet
+        var layout = ExportLayout.own
         var wholeWeek = true
-    }
-
-    /// Each file type starts with the layout that suits it best.
-    private var format: Binding<Format> {
-        Binding { choice.format } set: { new in
-            guard new != choice.format else { return }
-            var next = choice
-            next.format = new
-            next.layout = new == .pdf ? .daySheet : .halfHourGrid
-            choice = next
-        }
     }
 
     var body: some View {
@@ -39,7 +28,7 @@ struct ExportView: View {
                     }
                 }
                 Section {
-                    Picker(tr("File"), selection: format) {
+                    Picker(tr("File"), selection: $choice.format) {
                         ForEach(Format.allCases, id: \.self) { Text($0.rawValue).tag($0) }
                     }
                     .pickerStyle(.segmented)
@@ -85,8 +74,9 @@ struct ExportView: View {
         let start = Week.format(Week.date(first.day, monday), "yyyy-MM-dd")
         let name = tr(plans.count > 1 ? "Day plan {} week" : "Day plan {}", start)
         // Drawing a week takes a moment, so it happens away from the screen.
+        let settings = store.data.settings
         let result = await Task.detached(priority: .userInitiated) { () -> Result<URL, Error> in
-            Result { try Self.write(plans, wanted, monday, name) }
+            Result { try Self.write(plans, wanted, settings, monday, name) }
         }.value
         guard !Task.isCancelled else { return }
         switch result {
@@ -95,18 +85,30 @@ struct ExportView: View {
         }
     }
 
-    nonisolated private static func write(_ plans: [DayPlan], _ choice: Choice, _ monday: Date, _ name: String) throws -> URL {
-        let tables = plans.map { plan -> ExportTable in
-            let date = Week.date(plan.day, monday)
-            return choice.layout.table(plan, title: Week.longDay(date), sheetName: Week.shortDay(date))
-        }
+    nonisolated private static func write(_ plans: [DayPlan], _ choice: Choice, _ settings: Settings, _ monday: Date,
+                                          _ name: String) throws -> URL {
         // One folder per choice, so that a file being shared is never replaced by another.
         let folder = FileManager.default.temporaryDirectory
             .appendingPathComponent("Export", isDirectory: true)
             .appendingPathComponent(choice.layout.rawValue, isDirectory: true)
         try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
         let target = folder.appendingPathComponent(name).appendingPathExtension(choice.format == .pdf ? "pdf" : "xlsx")
-        let data = choice.format == .pdf ? PDFWriter.document(tables) : ExcelWriter.workbook(tables)
+        let data: Data
+        if choice.layout == .own {
+            let pages = plans.map { plan -> (name: String, page: SheetPage) in
+                let date = Week.date(plan.day, monday)
+                let page = SheetPage(plan, date: Week.format(date, tr("d MMM yyyy")),
+                                     morning: settings.morningList, evening: settings.eveningList)
+                return (Week.shortDay(date), page)
+            }
+            data = choice.format == .pdf ? PDFWriter.document(pages.map(\.page)) : ExcelWriter.workbook(pages)
+        } else {
+            let tables = plans.map { plan -> ExportTable in
+                let date = Week.date(plan.day, monday)
+                return choice.layout.table(plan, title: Week.longDay(date), sheetName: Week.shortDay(date))
+            }
+            data = choice.format == .pdf ? PDFWriter.document(tables) : ExcelWriter.workbook(tables)
+        }
         try data.write(to: target, options: .atomic)
         return target
     }
