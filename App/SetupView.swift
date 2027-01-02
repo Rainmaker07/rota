@@ -87,18 +87,23 @@ private struct TeamPage: View {
     @EnvironmentObject private var store: Store
     @State private var removing: Person?
     @State private var newName = ""
+    /// Sorted when the page appears, not while a person is open: a row that moved to another
+    /// section would close the page under the finger.
+    @State private var groups: [TeamGroup] = []
 
     var body: some View {
         Form {
-            let groups = teamGroups(store.data.people, settings: store.data.settings)
             ForEach(groups, id: \.id) { group in
                 Section {
-                    ForEach(group.people) { person in
-                        // By id, so that a page stays open when a new role or floor moves its row.
-                        NavigationLink(value: person.id) { LabeledContent(person.name, value: ownAmount(person)) }
-                            .swipeActions {
-                                Button(tr("Remove")) { removing = person }.tint(.red)
-                            }
+                    ForEach(group.people) { listed in
+                        // As they are now, which may be newer than the sorting.
+                        let person = store.data.people.first { $0.id == listed.id } ?? listed
+                        NavigationLink { PersonEditor(person: person) } label: {
+                            LabeledContent(person.name, value: ownAmount(person))
+                        }
+                        .swipeActions {
+                            Button(tr("Remove")) { removing = person }.tint(.red)
+                        }
                     }
                 } header: {
                     if let floor = group.floor {
@@ -120,15 +125,19 @@ private struct TeamPage: View {
                 Text(tr("Tap a person for their usual week, their tasks and their back office time."))
             }
         }
-        .navigationDestination(for: UUID.self) { id in
-            if let person = store.data.people.first(where: { $0.id == id }) { PersonEditor(person: person) }
-        }
+        .onAppear(perform: sort)
+        // Someone added or removed.
+        .onChange(of: store.data.people.map(\.id)) { sort() }
         .confirmationDialog(tr("Remove from the team?"), isPresented: $removing.isSet(), titleVisibility: .visible,
                             presenting: removing) { person in
             Button(tr("Remove {}", person.name), role: .destructive) { store.remove(person) }
         } message: { person in
             Text(tr("{} comes off the rota from today on. Earlier days stay as they are.", person.name))
         }
+    }
+
+    private func sort() {
+        groups = teamGroups(store.data.people, settings: store.data.settings)
     }
 
     private func add() {
