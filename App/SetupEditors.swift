@@ -260,6 +260,11 @@ struct TaskEditor: View {
     var body: some View {
         Form {
             timeSection
+            if task.start != nil || task.minutes != nil {
+                Section {
+                    Toggle(tr("Show the time on my sheet"), isOn: $task.showsTime)
+                }
+            }
             Section {
                 Toggle(tr("Everyone on the shift gets it"), isOn: $task.everyone)
             } footer: {

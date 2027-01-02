@@ -76,9 +76,10 @@ struct PersonDay: Codable, Hashable, Identifiable {
     }
 
     /// Their tasks, by start time, those without one last.
-    var orderedTasks: [(title: String, start: Int?)] {
-        let timed = blocks.filter { $0.activity == .task }.map { (title: $0.title, start: Optional($0.span.start)) }
-        return (timed + duties.map { (title: $0.title, start: $0.start) })
+    var orderedTasks: [(title: String, start: Int?, taskID: UUID?)] {
+        let timed = blocks.filter { $0.activity == .task }
+            .map { (title: $0.title, start: Optional($0.span.start), taskID: $0.taskID) }
+        return (timed + duties.map { (title: $0.title, start: $0.start, taskID: Optional($0.taskID)) })
             .enumerated()
             .sorted { ($0.element.start ?? .max, $0.offset) < ($1.element.start ?? .max, $1.offset) }
             .map(\.element)

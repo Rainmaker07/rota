@@ -40,7 +40,8 @@ extension SheetPage {
     /// Each person has at least this many task lines, so there is room to write.
     private static let leastLines = 5
 
-    init(_ plan: DayPlan, date: String, morning: String, evening: String) {
+    init(_ plan: DayPlan, date: String, settings: Settings) {
+        let showingTime = Set(settings.tasks.filter(\.showsTime).map(\.id))
         func short(_ minutes: Int) -> String {
             minutes % 60 == 0 ? "\(minutes / 60)" : String(format: "%d:%02d", minutes / 60, minutes % 60)
         }
@@ -62,10 +63,10 @@ extension SheetPage {
         // Earliest first, as on the paper sheet.
         let people = plan.people.enumerated().sorted { ($0.element.hours.start, $0.offset) < ($1.element.hours.start, $1.offset) }
         for person in people.map(\.element) {
-            // The time goes first here, as on the paper sheet.
+            // Only the chosen tasks get their time, in front as on the paper sheet.
             var tasks = person.orderedTasks.map { task in
-                let time = task.start.map { String(format: "%d:%02d ", $0 / 60, $0 % 60) } ?? ""
-                return time + taskName(task.title)
+                guard let start = task.start, let id = task.taskID, showingTime.contains(id) else { return taskName(task.title) }
+                return String(format: "%d:%02d ", start / 60, start % 60) + taskName(task.title)
             }
             if !person.tidy.isEmpty { tasks.append(tr("Tidy-up {}", person.tidy.map(\.name).joined(separator: " & "))) }
             // The area heads the list, and stays a line of its own when there is none.
@@ -92,7 +93,7 @@ extension SheetPage {
         func list(_ text: String) -> [String] {
             text.split(separator: "\n").map { $0.trimmingCharacters(in: .whitespaces) }.filter { !$0.isEmpty }
         }
-        let mornings = list(morning), evenings = list(evening)
+        let mornings = list(settings.morningList), evenings = list(settings.eveningList)
         guard !mornings.isEmpty || !evenings.isEmpty else { return }
         let plain = Style(size: 11), heading = Style(size: 11, bold: true)
         rows.append(Row(height: 24))

@@ -97,8 +97,7 @@ struct ExportView: View {
         if choice.layout == .own {
             let pages = plans.map { plan -> (name: String, page: SheetPage) in
                 let date = Week.date(plan.day, monday)
-                let page = SheetPage(plan, date: Week.format(date, tr("d MMM yyyy")),
-                                     morning: settings.morningList, evening: settings.eveningList)
+                let page = SheetPage(plan, date: Week.format(date, tr("d MMM yyyy")), settings: settings)
                 return (Week.shortDay(date), page)
             }
             data = choice.format == .pdf ? PDFWriter.document(pages.map(\.page)) : ExcelWriter.workbook(pages)

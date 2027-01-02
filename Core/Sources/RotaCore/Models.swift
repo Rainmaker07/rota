@@ -71,6 +71,8 @@ struct DailyTask: Codable, Identifiable, Hashable {
     var eventOnly = false
     /// Everyone on the shifts that can get it does it, instead of one person.
     var everyone = false
+    /// Puts the time in front of it on the team's own sheet.
+    var showsTime = false
     /// People who can't do this task. Kept this way round so that new people can do it.
     var excluded: Set<UUID> = []
     /// Nil lets the planner choose when.
@@ -104,6 +106,7 @@ extension DailyTask {
         days = try values.read(.days, or: [])
         eventOnly = try values.read(.eventOnly, or: false)
         everyone = try values.read(.everyone, or: false)
+        showsTime = try values.read(.showsTime, or: false)
         excluded = try values.read(.excluded, or: [])
         if let saved = try values.decodeIfPresent(Set<ShiftID>.self, forKey: .shifts) {
             shifts = saved

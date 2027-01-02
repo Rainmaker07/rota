@@ -311,4 +311,5 @@ let german: [String: String] = [
     "Checklists": "Checklisten",
     "One thing per line": "Eine Sache pro Zeile",
     "Printed under the day on your own sheet, to cross off.": "Steht auf deinem Blatt unter dem Tag, zum Durchstreichen.",
+    "Show the time on my sheet": "Uhrzeit auf meinem Blatt zeigen",
 ]

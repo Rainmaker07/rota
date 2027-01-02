@@ -19,8 +19,16 @@ final class OwnSheetTests: XCTestCase {
     }
 
     func testLayout() {
-        let (plan, _) = Self.plan
-        let page = SheetPage(plan, date: "09.01.2027", morning: "Open up\n\n Switch on lights ", evening: "20:00 Lock up")
+        var (plan, settings) = Self.plan
+        settings.morningList = "Open up\n\n Switch on lights "
+        settings.eveningList = "20:00 Lock up"
+        let timed = settings.tasks.firstIndex { $0.start != nil }!
+        settings.tasks[timed].showsTime = true
+        let page = SheetPage(plan, date: "09.01.2027", settings: settings)
+        let lines = page.rows.flatMap(\.cells).filter { $0.column == 5 }.map(\.text)
+        // Only the chosen task has its time in front.
+        XCTAssertEqual(lines.filter { $0.first?.isNumber == true }.count, 1)
+        XCTAssertTrue(lines.contains { $0.hasSuffix(taskName(settings.tasks[timed].name)) && $0.first?.isNumber == true })
         let texts = page.rows.flatMap(\.cells).map(\.text)
         XCTAssertEqual(page.rows[2].cells.map(\.text), ["Name", "Dienst", "Pause", "Kunden", "BO", "Aufgaben"])
         XCTAssertTrue(texts.contains("Tageseinsatzplan"))
@@ -39,8 +47,10 @@ final class OwnSheetTests: XCTestCase {
     }
 
     func testExcelFile() throws {
-        let (plan, _) = Self.plan
-        let page = SheetPage(plan, date: "09.01.2027", morning: "Open up", evening: "Lock up")
+        var (plan, settings) = Self.plan
+        settings.morningList = "Open up"
+        settings.eveningList = "Lock up"
+        let page = SheetPage(plan, date: "09.01.2027", settings: settings)
         let data = ExcelWriter.workbook([(name: "Samstag 9.1.", page: page)])
         XCTAssertEqual(data.prefix(2), Data("PK".utf8))
         if let path = ProcessInfo.processInfo.environment["SHEET_OUT"] { try data.write(to: URL(fileURLWithPath: path)) }
