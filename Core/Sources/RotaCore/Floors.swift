@@ -240,8 +240,9 @@ extension DayPlan {
         people[p].floor = floor
         people[p].floorByHand = true
         people[p].moves = []
-        if let area = people[p].area, let on = area.floor, on != floor.id {
-            people[p].area = areas.first { $0.floor == floor.id }
+        let kept = people[p].areas.filter { $0.floor == nil || $0.floor == floor.id }
+        if kept.count < people[p].areas.count {
+            people[p].areas = kept.isEmpty ? [areas.first { $0.floor == floor.id }].compactMap { $0 } : kept
         }
     }
 

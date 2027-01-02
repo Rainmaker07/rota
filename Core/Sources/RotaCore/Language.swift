@@ -500,4 +500,5 @@ let german: [String: String] = [
         "Dieser Monat",
     "Deputy floor manager": "Stellvertretende Etagenleitung",
     "No usual floor": "Ohne feste Etage",
+    "Nothing ticked means the app chooses.": "Ohne Häkchen wählt die App.",
 ]

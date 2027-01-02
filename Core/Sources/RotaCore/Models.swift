@@ -37,8 +37,9 @@ struct Person: Codable, Identifiable, Hashable {
     var usual: [Int: Shift]?
     /// What this person is called in imported rotas, once one has been matched to them.
     var rosterName: String?
-    /// The area of the shop they look after. Nil lets the app choose day by day.
+    /// The first of the areas of the shop they look after, and any more. Read and set `areas`.
     var area: UUID?
+    var moreAreas: [UUID]?
     /// Contract and time off, for making rotas. Nil until someone fills it in.
     var work: WorkDetails?
     var role: Role?
@@ -46,6 +47,15 @@ struct Person: Codable, Identifiable, Hashable {
     var floor: UUID?
 
     var workDetails: WorkDetails { work ?? WorkDetails() }
+
+    /// The areas of the shop they look after. With none the app chooses day by day.
+    var areas: [UUID] {
+        get { [area].compactMap { $0 } + (moreAreas ?? []) }
+        set {
+            area = newValue.first
+            moreAreas = newValue.count > 1 ? Array(newValue.dropFirst()) : nil
+        }
+    }
 }
 
 /// Why someone who would normally work is away.

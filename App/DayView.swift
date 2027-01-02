@@ -197,7 +197,7 @@ private struct Timeline: View {
                 Label(([floor.name] + person.moveTexts).joined(separator: ", "), systemImage: "stairs")
                     .font(.footnote.weight(.semibold))
             }
-            if let area = person.area { Label(area.name, systemImage: "mappin.and.ellipse").font(.footnote.weight(.semibold)) }
+            if let names = person.areaNames { Label(names, systemImage: "mappin.and.ellipse").font(.footnote.weight(.semibold)) }
             if let tidy = person.tidyTexts.first { Label(tidy, systemImage: "sparkles").font(.footnote) }
             // Blocks are often too narrow for a name, and some tasks have no block at all.
             if !person.taskTexts.isEmpty {
@@ -209,7 +209,7 @@ private struct Timeline: View {
         .accessibilityElement(children: .ignore)
         .accessibilityAddTraits(.isButton)
         .accessibilityLabel("\(person.name), \(person.hours.text)")
-        .accessibilityValue(([person.area?.name].compactMap { $0 } + person.blocks.map { "\($0.title) \($0.span.text)" }
+        .accessibilityValue(([person.areaNames].compactMap { $0 } + person.blocks.map { "\($0.title) \($0.span.text)" }
             + person.duties.map(\.text) + person.tidyTexts)
             .joined(separator: ", "))
     }
@@ -254,7 +254,7 @@ private struct PersonDetails: View {
             }
             if !settings.areas.isEmpty, person.officeDay != true {
                 Menu { areaChoices } label: {
-                    line(tr("Area"), person.area?.name ?? tr("None"), isLocked: person.areaByHand == true, isMenu: true)
+                    line(tr("Areas"), person.areaNames ?? tr("None"), isLocked: person.areaByHand == true, isMenu: true)
                 }
                 .buttonStyle(.plain)
                 Menu { tidyChoices } label: {
@@ -295,8 +295,8 @@ private struct PersonDetails: View {
 
     @ViewBuilder private var areaChoices: some View {
         ForEach(settings.areas) { area in
-            Toggle(area.name, isOn: Binding { person.area?.id == area.id } set: { _ in
-                store.editDay { $0.setArea(area, of: person.personID, areas: settings.areas) }
+            Toggle(area.name, isOn: Binding { person.areas.contains { $0.id == area.id } } set: { _ in
+                store.editDay { $0.toggleArea(area, of: person.personID, areas: settings.areas) }
             })
         }
     }

@@ -50,7 +50,9 @@ struct PersonDay: Codable, Hashable, Identifiable {
     var hours: TimeSpan
     var blocks: [Block]
     var duties: [Duty] = []
+    /// The first of their areas for the day, and any more. Read and set `areas`.
     var area: Area?
+    var moreAreas: [Area]?
     /// What they tidy at closing.
     var tidy: [Area] = []
     /// Set when chosen by hand, so that planning again keeps it.
@@ -65,6 +67,17 @@ struct PersonDay: Codable, Hashable, Identifiable {
     var officeDay: Bool?
 
     var id: UUID { personID }
+
+    var areas: [Area] {
+        get { [area].compactMap { $0 } + (moreAreas ?? []) }
+        set {
+            area = newValue.first
+            moreAreas = newValue.count > 1 ? Array(newValue.dropFirst()) : nil
+        }
+    }
+
+    /// Such as "Crime, Travel", or nil without an area.
+    var areaNames: String? { areas.isEmpty ? nil : areas.map(\.name).joined(separator: ", ") }
 
     func spans(_ activity: Activity) -> [TimeSpan] {
         blocks.filter { $0.activity == activity }.map(\.span)
@@ -120,6 +133,7 @@ extension PersonDay {
         blocks = try values.decode([Block].self, forKey: .blocks)
         duties = try values.read(.duties, or: [])
         area = try values.decodeIfPresent(Area.self, forKey: .area)
+        moreAreas = try values.decodeIfPresent([Area].self, forKey: .moreAreas)
         tidy = try values.read(.tidy, or: [])
         areaByHand = try values.decodeIfPresent(Bool.self, forKey: .areaByHand)
         tidyByHand = try values.decodeIfPresent(Bool.self, forKey: .tidyByHand)
@@ -199,9 +213,13 @@ struct WeekPlan: Codable, Hashable {
     /// People whose turn for back office it wasn't this week.
     var withoutOffice: Set<UUID>?
     /// The fixed areas it was made with, by person.
+    var ownAreas: [UUID: [UUID]]?
+    /// The same from before someone could have several. Only read.
     var fixedAreas: [UUID: UUID]?
     /// Who had which role and usual floor.
     var traits: [UUID: String]?
+
+    var areasMadeWith: [UUID: [UUID]] { ownAreas ?? fixedAreas?.mapValues { [$0] } ?? [:] }
 
     /// What someone should get this week, in minutes. Nil when all their free time is back office.
     func backOfficeTarget(_ person: UUID) -> Int? {

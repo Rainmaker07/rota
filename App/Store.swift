@@ -174,10 +174,8 @@ final class Store: ObservableObject {
 
     var planIsOutOfDate: Bool {
         guard let plan, let first = firstChangeableDay else { return false }
-        let fixed = Dictionary(data.people.compactMap { person in person.area.map { (person.id, $0) } },
-                               uniquingKeysWith: { first, _ in first })
         let traits = Dictionary(data.people.map { ($0.id, $0.trait) }, uniquingKeysWith: { first, _ in first })
-        return fixed != plan.fixedAreas ?? [:] || (!data.settings.activeFloors.isEmpty && traits != plan.traits)
+        return fixedAreas(data.people) != plan.areasMadeWith || (!data.settings.activeFloors.isEmpty && traits != plan.traits)
             || plan.isOutOfDate(rota: rota, settings: data.settings, from: first)
     }
 
@@ -407,7 +405,7 @@ final class Store: ObservableObject {
     func removeArea(_ area: Area) {
         var changed = data
         changed.settings.areas.removeAll { $0.id == area.id }
-        for index in changed.people.indices where changed.people[index].area == area.id { changed.people[index].area = nil }
+        for index in changed.people.indices { changed.people[index].areas.removeAll { $0 == area.id } }
         data = changed
     }
 

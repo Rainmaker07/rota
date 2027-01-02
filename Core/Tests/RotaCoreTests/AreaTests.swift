@@ -67,11 +67,29 @@ final class AreaTests: XCTestCase {
 
         // Changes by hand are kept when planning again.
         var changed = plan
-        changed.days[1].setArea(areas[2], of: people[0].id, areas: areas)
+        changed.days[1].toggleArea(areas[0], of: people[0].id, areas: areas)
+        changed.days[1].toggleArea(areas[2], of: people[0].id, areas: areas)
         changed.days[1].toggleTidy(areas[0], of: people[1].id)
         let again = Planner.plan(settings: settings, people: people, rota: rota, previous: changed, seed: 2, rounds: 2_000)
         XCTAssertEqual(again.days[1].people.first { $0.personID == people[0].id }!.area, areas[2])
         XCTAssertEqual(again.days[1].people.first { $0.personID == people[1].id }!.tidy, [areas[0]])
         XCTAssertEqual(again.days[0].people.first { $0.personID == people[0].id }!.area, areas[0])
+    }
+
+    func testSeveralAreasForOnePerson() throws {
+        var settings = Settings()
+        settings.areas = areas
+        people[0].areas = [areas[0].id, areas[1].id]
+        let plan = Planner.plan(settings: settings, people: people, rota: rota, seed: 1)
+        for day in plan.days {
+            let entry = day.people.first { $0.personID == people[0].id }!
+            XCTAssertEqual(entry.areas, [areas[0], areas[1]])
+            XCTAssertEqual(entry.areaNames, "Crime, Travel")
+        }
+        XCTAssertEqual(plan.areasMadeWith[people[0].id], people[0].areas)
+        var old = plan
+        (old.ownAreas, old.fixedAreas) = (nil, [people[0].id: areas[0].id])
+        XCTAssertEqual(old.areasMadeWith, [people[0].id: [areas[0].id]])
+        XCTAssertEqual(try JSONDecoder().decode(WeekPlan.self, from: JSONEncoder().encode(plan)), plan)
     }
 }

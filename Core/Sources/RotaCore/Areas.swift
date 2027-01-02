@@ -1,7 +1,6 @@
 import Foundation
 
-// Who looks after which area of the shop: one area each for the day, and at closing the areas
-// that need tidying.
+// Who looks after which areas of the shop during the day, and which ones they tidy at closing.
 
 struct Area: Codable, Identifiable, Hashable {
     var id = UUID()
@@ -23,18 +22,18 @@ extension DayPlan {
         area.floor == nil || people[p].floor == nil || area.floor == people[p].floor?.id
     }
 
-    /// Gives each person an area: the one chosen by hand, else their own, else whichever has the
-    /// fewest people, and among those the one they have had least. `had` counts earlier days.
-    mutating func assignAreas(_ areas: [Area], fixed: [UUID: UUID], byHand: [UUID: Area], had: [UUID: [UUID: Int]]) {
+    /// Gives each person their areas: those chosen by hand, else their own, else the one with
+    /// the fewest people, and among those the one they have had least. `had` counts earlier days.
+    mutating func assignAreas(_ areas: [Area], fixed: [UUID: [UUID]], byHand: [UUID: [Area]], had: [UUID: [UUID: Int]]) {
         for p in people.indices where people[p].officeDay != true {
             let id = people[p].personID
-            let chosen = byHand[id].flatMap { hand in areas.first { $0.id == hand.id } }
-            people[p].areaByHand = chosen == nil ? nil : true
-            people[p].area = chosen ?? areas.first { $0.id == fixed[id] && isHere($0, p) }
+            let chosen = areas.filter { area in byHand[id]?.contains { $0.id == area.id } == true }
+            people[p].areaByHand = chosen.isEmpty ? nil : true
+            people[p].areas = !chosen.isEmpty ? chosen : areas.filter { fixed[id]?.contains($0.id) == true && isHere($0, p) }
         }
         for p in people.indices where people[p].area == nil && people[p].officeDay != true {
             let id = people[p].personID
-            let load = Dictionary(grouping: people.compactMap(\.area), by: \.id).mapValues(\.count)
+            let load = Dictionary(grouping: people.flatMap(\.areas), by: \.id).mapValues(\.count)
             people[p].area = areas.filter { isHere($0, p) }.min { a, b in
                 (load[a.id] ?? 0, had[id]?[a.id] ?? 0) < (load[b.id] ?? 0, had[id]?[b.id] ?? 0)
             }
@@ -53,7 +52,7 @@ extension DayPlan {
         func before(_ p: Int, _ area: Area) -> Int { tidied[people[p].personID]?[area.id] ?? 0 }
 
         for p in places {
-            if let own = people[p].area { people[p].tidy = [own] }
+            people[p].tidy = people[p].areas
         }
         // Areas left out go first to someone with no area, then to one of two on the same area.
         for area in areas where count(area) == 0 {
@@ -75,10 +74,15 @@ extension DayPlan {
         }
     }
 
-    mutating func setArea(_ area: Area?, of person: UUID, areas: [Area]) {
+    /// Adds or takes away one of someone's areas for the day.
+    mutating func toggleArea(_ area: Area, of person: UUID, areas: [Area]) {
         guard let p = people.firstIndex(where: { $0.personID == person }) else { return }
-        people[p].area = area
-        people[p].areaByHand = area == nil ? nil : true
+        if people[p].areas.contains(where: { $0.id == area.id }) {
+            people[p].areas.removeAll { $0.id == area.id }
+        } else {
+            people[p].areas.append(area)
+        }
+        people[p].areaByHand = people[p].area == nil ? nil : true
         assignTidying(areas)
     }
 
@@ -94,17 +98,22 @@ extension DayPlan {
     }
 }
 
+/// Everyone's own areas, for those who have any.
+func fixedAreas(_ people: [Person]) -> [UUID: [UUID]] {
+    Dictionary(people.filter { !$0.areas.isEmpty }.map { ($0.id, $0.areas) }, uniquingKeysWith: { first, _ in first })
+}
+
 /// Fills in areas and tidying for newly planned days. `earlier` are the days before them.
 func assignAreas(_ days: inout [DayPlan], areas: [Area], people: [Person], earlier: [DayPlan], previous: WeekPlan?) {
     var had: [UUID: [UUID: Int]] = [:], tidied: [UUID: [UUID: Int]] = [:]
     func record(_ day: DayPlan) {
         for person in day.people {
-            if let area = person.area { had[person.personID, default: [:]][area.id, default: 0] += 1 }
+            for area in person.areas { had[person.personID, default: [:]][area.id, default: 0] += 1 }
             for area in person.tidy { tidied[person.personID, default: [:]][area.id, default: 0] += 1 }
         }
     }
     earlier.forEach(record)
-    let fixed = Dictionary(people.compactMap { person in person.area.map { (person.id, $0) } }, uniquingKeysWith: { first, _ in first })
+    let fixed = fixedAreas(people)
     for d in days.indices {
         let old = previous?.days.first { $0.day == days[d].day }?.people ?? []
         for p in days[d].people.indices {
@@ -113,7 +122,7 @@ func assignAreas(_ days: inout [DayPlan], areas: [Area], people: [Person], earli
             days[d].people[p].tidyByHand = true
         }
         let byHand = Dictionary(old.compactMap { person in
-            person.areaByHand == true ? person.area.map { (person.personID, $0) } : nil
+            person.areaByHand == true ? (person.personID, person.areas) : nil
         }, uniquingKeysWith: { first, _ in first })
         days[d].assignAreas(areas, fixed: fixed, byHand: byHand, had: had)
         days[d].assignTidying(areas, tidied: tidied)

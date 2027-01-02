@@ -55,7 +55,7 @@ enum ExportLayout: String, CaseIterable, Identifiable {
             header: titles.map { .init(text: $0, fill: .header, bold: true) },
             rows: plan.people.map { person in
                 [
-                    .init(text: ([person.name, person.hours.text] + [person.floor?.name, person.area?.name].compactMap { $0 }).joined(separator: "\n"), bold: true),
+                    .init(text: ([person.name, person.hours.text] + [person.floor?.name, person.areaNames].compactMap { $0 }).joined(separator: "\n"), bold: true),
                     .init(text: (person.taskTexts + person.tidyTexts + person.moveTexts).joined(separator: "\n")),
                     .init(text: times(person.spans(.customers)), fill: .tint, bold: true),
                     .init(text: times(person.spans(.breakTime)), bold: true),
@@ -91,7 +91,7 @@ enum ExportLayout: String, CaseIterable, Identifiable {
         return ExportTable(
             title: title, sheetName: sheetName, widths: [9] + plan.people.map { _ in 16 },
             header: [.init(text: tr("Time"), fill: .header, bold: true)]
-                + plan.people.map { .init(text: ([$0.name, $0.hours.text] + [$0.floor?.name, $0.area?.name].compactMap { $0 }).joined(separator: "\n"), fill: .header, bold: true) },
+                + plan.people.map { .init(text: ([$0.name, $0.hours.text] + [$0.floor?.name, $0.areaNames].compactMap { $0 }).joined(separator: "\n"), fill: .header, bold: true) },
             rows: rows, notes: plan.problems.map(\.text), layout: .halfHourGrid)
     }
 

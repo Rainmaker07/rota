@@ -143,10 +143,18 @@ struct PersonEditor: View {
             }
             if !store.data.settings.areas.isEmpty, let index {
                 Section {
-                    Picker(tr("Area"), selection: $store.data.people[index].area) {
-                        Text(tr("App chooses")).tag(UUID?.none)
-                        ForEach(store.data.settings.areas) { Text($0.name).tag(UUID?.some($0.id)) }
+                    ForEach(store.data.settings.areas) { area in
+                        CheckRow(title: area.name, isOn: store.data.people[index].areas.contains(area.id)) {
+                            var chosen = Set(store.data.people[index].areas)
+                            chosen.formSymmetricDifference([area.id])
+                            // In the order the areas are set up.
+                            store.data.people[index].areas = store.data.settings.areas.map(\.id).filter(chosen.contains)
+                        }
                     }
+                } header: {
+                    Text(tr("Areas"))
+                } footer: {
+                    Text(tr("Nothing ticked means the app chooses."))
                 }
             }
             Section {

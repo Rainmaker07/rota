@@ -75,7 +75,7 @@ extension SheetPage {
             if !person.tidy.isEmpty { tasks.append(tr("Tidy-up {}", person.tidy.map(\.name).joined(separator: " & "))) }
             tasks += person.moves.map { "\(span($0.span)) → \($0.floor.name)" }
             // The area heads the list, and stays a line of its own when there is none.
-            let lines = [person.area?.name ?? ""] + tasks
+            let lines = [person.areaNames ?? ""] + tasks
             let count = max(Self.leastLines, lines.count)
             let boxed = [person.name, span(person.hours), times(person.spans(.breakTime)),
                          times(person.spans(.customers)), times(person.spans(.backOffice))]

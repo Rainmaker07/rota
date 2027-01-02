@@ -123,10 +123,8 @@ struct Planner {
             }
         }
         let traits = Dictionary(people.map { ($0.id, $0.trait) }, uniquingKeysWith: { first, _ in first })
-        let fixed = Dictionary(people.compactMap { person in person.area.map { (person.id, $0) } },
-                               uniquingKeysWith: { first, _ in first })
         return WeekPlan(days: kept + planned, rota: rota, settings: settings, withoutOffice: withoutOffice.isEmpty ? nil : withoutOffice,
-                        fixedAreas: fixed, traits: traits)
+                        ownAreas: fixedAreas(people), traits: traits)
     }
 
     // MARK: Working state
