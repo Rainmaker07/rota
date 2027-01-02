@@ -150,4 +150,15 @@ final class FloorTests: XCTestCase {
             .make("2027-02", today: "2027-01-01")
         XCTAssertTrue(away.problems.contains("Monday 01.02.: no manager or deputy"), "\(away.problems)")
     }
+
+    func testHelpersHaveNoUsualFloor() {
+        people[0].role = .bookseller
+        people[1].role = .helper
+        for i in 0..<2 { people[i].floor = floors[1].id }
+        XCTAssertEqual(people[0].usualFloor, floors[1].id)
+        XCTAssertNil(people[1].usualFloor)
+        XCTAssertFalse(Role.bookseller.leadsShop || Role.helper.leadsShop)
+        XCTAssertFalse(Role.bookseller.canHaveOfficeDays || Role.helper.canHaveOfficeDays)
+        XCTAssertTrue(Role.floorManager.canHaveOfficeDays)
+    }
 }

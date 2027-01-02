@@ -230,7 +230,7 @@ final class Store: ObservableObject {
 
     /// Only the shop's leaders can have a whole day in the back office.
     func canWork(_ shift: ShiftID, _ person: Person) -> Bool {
-        !data.settings.isOfficeShift(shift) || Role.canHaveOfficeDays(person.role)
+        !data.settings.isOfficeShift(shift) || person.role?.canHaveOfficeDays == true
     }
 
     func setShift(_ shift: Shift?, _ person: Person, _ day: Int) {

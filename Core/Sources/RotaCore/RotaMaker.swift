@@ -183,7 +183,7 @@ struct RotaMaker {
                 let work = person.workDetails
                 var list = [Choice()]
                 // Back office days are only for managers who are given some.
-                let officeTypes = work.officeDays > 0 && Role.canHaveOfficeDays(person.role)
+                let officeTypes = work.officeDays > 0 && person.role?.canHaveOfficeDays == true
                     ? settings.shifts.filter { $0.isOffice == true } : []
                 for type in officeTypes { list.append(choice(Shift(kind: type.id), short: false)) }
                 let types = usual.filter { work.shifts.isEmpty || work.shifts.contains($0.id) }

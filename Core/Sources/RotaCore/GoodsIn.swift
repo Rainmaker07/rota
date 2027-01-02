@@ -30,11 +30,6 @@ extension Settings {
     func isOfficeShift(_ id: ShiftID) -> Bool { type(id)?.isOffice == true }
 }
 
-extension Role {
-    /// Who can work a whole day in the back office.
-    static func canHaveOfficeDays(_ role: Role?) -> Bool { role != nil }
-}
-
 /// A whole day in the back office, with the break in the middle. Planned around the others.
 func officeDay(_ person: Person, _ shift: Shift, _ settings: Settings) -> PersonDay {
     let hours = settings.hours(shift), pause = settings.breakLength(for: hours)

@@ -13,16 +13,22 @@ struct Floor: Codable, Identifiable, Hashable {
 }
 
 enum Role: String, Codable, CaseIterable, Hashable {
-    case manager, deputy, floorManager
+    case manager, deputy, floorManager, bookseller, helper
 
     /// One of these should be there every day.
-    var leadsShop: Bool { self != .floorManager }
+    var leadsShop: Bool { self == .manager || self == .deputy }
+    /// Who can work a whole day in the back office.
+    var canHaveOfficeDays: Bool { leadsShop || self == .floorManager }
+    /// Helpers go wherever they are needed that day.
+    var hasUsualFloor: Bool { self != .helper }
 
     var title: String {
         switch self {
         case .manager: return tr("Manager")
         case .deputy: return tr("Deputy manager")
         case .floorManager: return tr("Floor manager")
+        case .bookseller: return tr("Bookseller")
+        case .helper: return tr("Helper")
         }
     }
 }
@@ -47,7 +53,9 @@ extension DailyTask {
 }
 
 extension Person {
-    var trait: String { "\(role?.rawValue ?? "") \(floor?.uuidString ?? "")" }
+    /// The floor they are normally on, if their role has one.
+    var usualFloor: UUID? { role?.hasUsualFloor == false ? nil : floor }
+    var trait: String { "\(role?.rawValue ?? "") \(usualFloor?.uuidString ?? "")" }
 }
 
 extension PersonDay {
@@ -70,7 +78,7 @@ func homeFloors(_ day: Int, settings: Settings, people: [Person], rota: WeekRota
             result[person.id] = floor
             byHand.insert(person.id)
         } else {
-            result[person.id] = floors.first { $0.id == person.floor }
+            result[person.id] = floors.first { $0.id == person.usualFloor }
         }
     }
     func count(_ floor: Floor) -> Int { result.values.filter { $0.id == floor.id }.count }
@@ -95,7 +103,7 @@ func homeFloors(_ day: Int, settings: Settings, people: [Person], rota: WeekRota
                   let floor = result[person.id], floor.id != low.id else { return false }
             return count(floor) > floor.people
         }
-        guard let moved = spare.first(where: { $0.floor == nil }) ?? spare.first else { break }
+        guard let moved = spare.first(where: { $0.usualFloor == nil }) ?? spare.first else { break }
         result[moved.id] = low
     }
     return result

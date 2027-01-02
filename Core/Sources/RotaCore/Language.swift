@@ -485,4 +485,5 @@ let german: [String: String] = [
     "Cover from other floors":
         "Aushilfe von anderen Etagen",
     "no manager or deputy": "keine Leitung oder Stellvertretung",
+    "Bookseller": "Buchhändler", "Helper": "Aushilfe",
 ]

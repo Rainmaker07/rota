@@ -35,7 +35,7 @@ struct WorkPage: View {
                     LabeledContent(tr("Extra hours so far"), value: hoursNumber(details.startBalance))
                 }
             }
-            if Role.canHaveOfficeDays(store.data.people.first { $0.id == person }?.role) {
+            if store.data.people.first { $0.id == person }?.role?.canHaveOfficeDays == true {
                 Section {
                     Stepper(value: work.officeDays, in: 0...5) {
                         LabeledContent(tr("Back office days a week"), value: "\(details.officeDays)")
