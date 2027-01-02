@@ -26,16 +26,6 @@ struct ShiftType: Codable, Identifiable, Hashable {
     var span: TimeSpan
 
     var title: String { name ?? (id == "early" ? tr("Early") : tr("Late")) }
-
-    /// A very short form for narrow columns: the first letter, or three where that is not unique.
-    func shortTitle(among shifts: [ShiftType]) -> String {
-        let letter = title.prefix(1)
-        let isUnique = shifts.filter { $0.title.prefix(1).lowercased() == letter.lowercased() }.count <= 1
-        if isUnique { return String(letter) }
-        // "Early 2" becomes "E2".
-        if let number = title.split(separator: " ").last, Int(number) != nil { return "\(letter)\(number)" }
-        return String(title.prefix(3))
-    }
 }
 
 struct Person: Codable, Identifiable, Hashable {

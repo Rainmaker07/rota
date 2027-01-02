@@ -236,7 +236,6 @@ final class PlannerTests: XCTestCase {
             }
         }
         XCTAssertEqual(people.map { Totals.by(person: plan.days)[$0.id]!.backOfficeMinutes }, people.map { _ in 240 })
-        XCTAssertEqual(settings.shifts.map { $0.shortTitle(among: settings.shifts) }, ["E", "M", "Lat", "L2"])
 
         settings.removeShift("middle")
         XCTAssertFalse(settings.tasks.contains { $0.name == "Window" }, "a task no shift can get is removed")
