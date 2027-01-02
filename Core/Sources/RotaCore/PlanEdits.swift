@@ -48,14 +48,14 @@ extension PersonDay {
             }
     }
 
-    mutating func moveBreak(to start: Int, settings: Settings) {
+    mutating func moveBreak(to start: Int, settings: Settings, officeFrom: Int) {
         guard var pause = blocks.first(where: { $0.activity == .breakTime }), otherBreakStarts().contains(start) else { return }
         let old = pause.span
         pause.span = TimeSpan(start: start, end: start + old.minutes)
         pause.locked = true
         // The old place takes on whatever gave way at the new one.
         let gaveWay = contents(pause.span).contains { $0.activity == .backOffice }
-        let filler: Activity = gaveWay && old.start >= settings.backOfficeFrom ? .backOffice : .flexible
+        let filler: Activity = gaveWay && old.start >= officeFrom ? .backOffice : .flexible
         replace(old, with: [Block(activity: filler, span: old)])
         replace(pause.span, with: [pause])
     }
@@ -117,7 +117,7 @@ extension DayPlan {
 
     mutating func moveBreak(of person: UUID, to start: Int, settings: Settings) {
         guard let index = people.firstIndex(where: { $0.personID == person }) else { return }
-        people[index].moveBreak(to: start, settings: settings)
+        people[index].moveBreak(to: start, settings: settings, officeFrom: settings.officeStart(on: day))
         problems = findProblems(settings)
     }
 

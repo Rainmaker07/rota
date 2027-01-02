@@ -62,4 +62,30 @@ final class MonthTests: XCTestCase {
         XCTAssertEqual(skipped, Set(people.dropFirst().map(\.id)))
         XCTAssertEqual(settings.withoutOffice(people, index: 3, count: 4, earlier: [], later: [full]), skipped)
     }
+
+    func testBlockedDaysGetNoBackOffice() {
+        for amount in [nil, 120] {
+            var settings = Settings()
+            settings.backOfficeWeek = amount
+            settings.officeBlockedDays = [0, 4]
+            settings.backOfficeTimes = [StaffedTime(span: TimeSpan(start: 12 * 60, end: 13 * 60), people: 1)]
+            let plan = Planner.plan(settings: settings, people: people, rota: rota, seed: 1)
+            for day in plan.days {
+                let minutes = day.people.reduce(0) { $0 + $1.minutes(.backOffice) }
+                if settings.officeBlockedDays.contains(day.day) {
+                    XCTAssertEqual(minutes, 0, "day \(day.day)")
+                } else {
+                    XCTAssertGreaterThan(minutes, 0, "day \(day.day)")
+                }
+                XCTAssertEqual(day.findProblems(settings), day.problems)
+                if settings.officeBlockedDays.contains(day.day) {
+                    XCTAssertEqual(day.problems, [], "day \(day.day)")
+                }
+            }
+            if let amount {
+                let totals = Totals.by(person: plan.days)
+                XCTAssertEqual(people.map { totals[$0.id]!.backOfficeMinutes }, people.map { _ in amount })
+            }
+        }
+    }
 }

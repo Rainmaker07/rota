@@ -45,7 +45,7 @@ extension Planner {
                 case .pause: resting += 1
                 case .office: setOffice += 1
                 case .kept: office += 1
-                case .free: if slot >= officeFrom, !facts.workers[w].limitsOffice { office += 1 }
+                case .free: if slot >= facts.officeFrom, !facts.workers[w].limitsOffice { office += 1 }
                 case .away, .customers, .task: break
                 }
             }

@@ -33,8 +33,6 @@ struct Planner {
     /// anything locked on the later days.
     let previous: WeekPlan?
     let first: Int
-    /// The first slot that back office time can use.
-    let officeFrom: Int
     /// The back office slots each person should get. Nil when all their free time is back office.
     let officeTargets: [Double?]
 
@@ -45,7 +43,6 @@ struct Planner {
         self.rota = rota
         self.previous = previous
         self.first = first
-        officeFrom = min(slotsPerDay, (settings.backOfficeFrom + slotMinutes - 1) / slotMinutes)
         officeTargets = people.map { person in
             settings.backOfficeTarget(person.id, in: rota)
                 .map { withoutOffice.contains(person.id) ? 0 : Double($0) / Double(slotMinutes) }
@@ -127,6 +124,8 @@ struct Planner {
         let able: [[Int]?]
         /// The tasks done on this day.
         let tasks: [Int]
+        /// The first slot that back office time can use. Past the last one on a blocked day.
+        let officeFrom: Int
         let officeNeed: [Int]
         /// How many people are at work in each slot, and the most there are once back office can begin.
         let atWork: [Int]
@@ -138,6 +137,7 @@ struct Planner {
             self.index = index
             self.workers = workers
             self.officeNeed = officeNeed
+            self.officeFrom = officeFrom
             able = settings.tasks.map { task in
                 task.isDone(on: index, isEvent: isEvent) ? workers.indices.filter { task.suits(workers[$0].kind, workers[$0].person.id) } : nil
             }
@@ -255,6 +255,7 @@ struct Planner {
         }
         guard !workers.isEmpty else { return nil }
 
+        let officeFrom = min(slotsPerDay, (settings.officeStart(on: index) + slotMinutes - 1) / slotMinutes)
         var officeNeed = [Int](repeating: 0, count: slotsPerDay)
         for time in settings.backOfficeTimes where time.applies(on: index) {
             for slot in slotRange(time.span) where slot >= officeFrom { officeNeed[slot] += time.people }
@@ -328,7 +329,7 @@ struct Planner {
                     day.taskWorker[t] = w
                     day.taskSlots[t] = slots
                 case .backOffice:
-                    guard slots.lowerBound >= officeFrom else { continue }
+                    guard slots.lowerBound >= day.facts.officeFrom else { continue }
                     lock.state = day.workers[w].limitsOffice ? .office : .kept
                 case .flexible:
                     continue
@@ -380,7 +381,7 @@ struct Planner {
                 case .office, .kept: add(.backOffice, slot..<end)
                 case .free:
                     // Without a set amount, free time is back office time once that can begin.
-                    let change = worker.limitsOffice ? end : min(end, max(slot, officeFrom))
+                    let change = worker.limitsOffice ? end : min(end, max(slot, day.facts.officeFrom))
                     add(.flexible, slot..<change)
                     add(.backOffice, change..<end)
                 case .away, .customers, .task: break

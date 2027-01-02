@@ -294,12 +294,29 @@ private struct OfficePage: View {
                     ? "After the earliest start, all time without customers, a task or a break is back office."
                     : "People who work fewer days than a full week get less. It goes where the most people are left at work. Time left over is shown as flexible."))
             }
+            Section {
+                ForEach(settings.openDays.sorted(), id: \.self) { day in
+                    Toggle(Week.names[day], isOn: isBlocked(day))
+                }
+            } header: {
+                Text(tr("Days without back office"))
+            } footer: {
+                Text(tr("On these days nobody gets back office. Weekly hours go on the other days."))
+            }
             StaffedTimes(title: tr("Back office times"), times: $store.data.settings.backOfficeTimes, add: tr("Add back office time"),
                          new: StaffedTime(span: TimeSpan(start: max(12 * 60, settings.backOfficeFrom), end: max(14 * 60, settings.backOfficeFrom + 60)), people: 1),
                          footer: isTooEarly
                             ? tr("Some of these begin before {}. They only count from then on, because of the earliest start above.", clock(settings.backOfficeFrom))
                             : tr("Only if you need people in the back office at set times."),
                          isWarning: isTooEarly)
+        }
+    }
+
+    private func isBlocked(_ day: Int) -> Binding<Bool> {
+        Binding {
+            store.data.settings.officeBlockedDays.contains(day)
+        } set: { isOn in
+            if isOn { store.data.settings.officeBlockedDays.insert(day) } else { store.data.settings.officeBlockedDays.remove(day) }
         }
     }
 }

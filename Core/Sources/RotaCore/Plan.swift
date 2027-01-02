@@ -249,7 +249,7 @@ extension DayPlan {
         var result: [Problem] = []
         let serving = count(.customers), wanted = needed(settings.customerTimes)
         if let spans = stretches({ serving[$0] < wanted[$0] }) { result.append(.customers(spans)) }
-        let office = count(.backOffice), officeWanted = needed(settings.backOfficeTimes, from: settings.backOfficeFrom)
+        let office = count(.backOffice), officeWanted = needed(settings.backOfficeTimes, from: settings.officeStart(on: day))
         if let spans = stretches({ office[$0] < officeWanted[$0] }) { result.append(.backOffice(spans)) }
         let resting = count(.breakTime), limit = settings.peopleOnBreakAtOnce
         // Only people with a set amount are "away" in the back office. For others it fills free time.

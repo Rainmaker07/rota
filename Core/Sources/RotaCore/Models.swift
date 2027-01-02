@@ -148,6 +148,8 @@ struct Settings: Codable, Hashable {
     var fullWeekDays = 5
     /// Back office time never begins before this, in minutes from midnight.
     var backOfficeFrom = 11 * 60
+    /// Weekdays on which nobody gets back office time, 0 for Monday.
+    var officeBlockedDays: Set<Int> = []
     /// Shifts shorter than this get no break.
     var breakFromShiftMinutes = 4 * 60
     /// Warn about too little rest, too long days and too short breaks.
@@ -169,6 +171,9 @@ struct Settings: Codable, Hashable {
             : worked + openDays.filter { rota.absence(person, $0) != nil }.count
         return Int((Double(amount * worked) / Double(full * slotMinutes)).rounded()) * slotMinutes
     }
+
+    /// When back office can begin on a day, in minutes from midnight. A blocked day never gets there.
+    func officeStart(on day: Int) -> Int { officeBlockedDays.contains(day) ? 24 * 60 : backOfficeFrom }
 
     func breakLength(for hours: TimeSpan) -> Int { hours.minutes >= breakFromShiftMinutes ? breakMinutes : 0 }
 
@@ -226,6 +231,7 @@ extension Settings {
         backOfficeWeeks = try values.decodeIfPresent(Int.self, forKey: .backOfficeWeeks)
         backOfficeWeeksByPerson = try values.read(.backOfficeWeeksByPerson, or: [:])
         backOfficeFrom = try values.read(.backOfficeFrom, or: 11 * 60)
+        officeBlockedDays = try values.read(.officeBlockedDays, or: [])
         fullWeekDays = try values.read(.fullWeekDays, or: 5)
         checksWorkingTime = try values.read(.checksWorkingTime, or: true)
         importMarker = try values.read(.importMarker, or: "R-1. OG")

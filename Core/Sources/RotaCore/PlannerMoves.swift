@@ -148,7 +148,7 @@ extension Planner {
     /// Turns up to `limit` slots in a row from one state into another, from a random place.
     private func repaint<R: RandomNumberGenerator>(_ day: inout Day, _ w: Int, _ from: Slot, _ to: Slot,
                                                    _ limit: Int, _ random: inout R) -> Int {
-        guard let start = randomSlot(day, w, from, from: to == .office ? officeFrom : 0, &random) else { return 0 }
+        guard let start = randomSlot(day, w, from, from: to == .office ? day.facts.officeFrom : 0, &random) else { return 0 }
         let last = min(day.workers[w].slots.upperBound, start + limit)
         var slot = start
         while slot < last, day[w, slot] == from {

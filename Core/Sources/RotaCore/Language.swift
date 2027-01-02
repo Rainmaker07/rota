@@ -272,4 +272,7 @@ let german: [String: String] = [
     "With a number of times a month, the app picks the weeks and gives different people different ones.":
         "Bei „mal im Monat“ wählt die App die Wochen und verteilt die Personen auf verschiedene.",
     "Week {}": "KW {}",
+    "Days without back office": "Tage ohne Backoffice",
+    "On these days nobody gets back office. Weekly hours go on the other days.":
+        "An diesen Tagen bekommt niemand Backoffice. Die Wochenstunden liegen an den anderen Tagen.",
 ]
