@@ -213,6 +213,11 @@ struct Settings: Codable, Hashable {
         guard let amount = backOfficeWeek(person) else { return nil }
         let worked = openDays.filter { day in rota.shift(person, day).map { !isOfficeShift($0.kind) } ?? false }.count
         guard worked > 0 else { return 0 }
+        if isDailyOffice(person) {
+            return amount * openDays.filter { day in
+                !officeBlockedDays.contains(day) && rota.shift(person, day).map { !isOfficeShift($0.kind) } == true
+            }.count
+        }
         let full = backOfficeWeekByPerson[person] == nil
             ? max(worked, fullWeekDays)
             : worked + openDays.filter { rota.absence(person, $0) != nil }.count

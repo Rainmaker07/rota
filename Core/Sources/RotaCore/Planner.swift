@@ -194,10 +194,16 @@ struct Planner {
         let window: Range<Int>
 
         let floors: [UUID: Floor]
+        /// The back office slots each worker should get today. Nil for those without a daily amount.
+        let dailyOffice: [Double?]
 
         init(index: Int, isEvent: Bool, workers: [Worker], settings: Settings, officeNeed: [Int], officeFrom: Int,
              floors: [UUID: Floor], noDelivery: Bool) {
             self.floors = floors
+            dailyOffice = workers.map { worker in
+                let id = worker.person.id
+                return settings.isDailyOffice(id) ? settings.backOfficeWeek(id).map { Double($0) / Double(slotMinutes) } : nil
+            }
             self.noDelivery = noDelivery
             self.index = index
             self.isEvent = isEvent

@@ -88,4 +88,24 @@ final class MonthTests: XCTestCase {
             }
         }
     }
+
+    func testAnAmountForEveryDay() {
+        var settings = Settings()
+        settings.backOfficeWeek = 60
+        settings.officeBlockedDays = [2]
+        settings.backOfficeWeeksByPerson[people[0].id] = Settings.everyDay
+        for common in [nil, Settings.everyDay] {
+            settings.backOfficeWeeks = common
+            XCTAssertNil(settings.officeWeeks(people[0].id))
+            let plan = Planner.plan(settings: settings, people: people, rota: rota, seed: 1)
+            let daily = common == nil ? [people[0]] : people
+            for person in daily {
+                XCTAssertEqual(plan.backOfficeTarget(person.id), 4 * 60)
+                for day in plan.days {
+                    let minutes = day.people.first { $0.personID == person.id }!.minutes(.backOffice)
+                    XCTAssertEqual(minutes, day.day == 2 ? 0 : 60, "\(person.name), day \(day.day)")
+                }
+            }
+        }
+    }
 }

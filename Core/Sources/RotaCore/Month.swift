@@ -19,6 +19,12 @@ extension Settings {
 
     /// A month has at most five weeks, so five stands for every one.
     static let everyWeek = 5
+    /// The amount is then what someone gets on each day they work, not in a week.
+    static let everyDay = 6
+
+    func isDailyOffice(_ person: UUID) -> Bool {
+        backOfficeWeek(person) != nil && (backOfficeWeeksByPerson[person] ?? backOfficeWeeks) == Settings.everyDay
+    }
 
     /// The people who get no back office in a week, because it isn't their turn.
     ///

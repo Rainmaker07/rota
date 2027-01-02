@@ -39,6 +39,9 @@ struct MonthView: View {
                 } footer: {
                     Text(tr("A month is the weeks that start in it. Days before today, holidays and sick days stay as they are. Set contracts and time off under Set-up, Team, and how many people you need under Staffing."))
                 }
+                Section {
+                    NavigationLink(tr("Holidays and days off")) { TimeOffPage(month: month) }
+                }
                 if let result, store.hasShifts(inMonth: month) {
                     hoursSection(result)
                     if !result.problems.isEmpty {
@@ -67,6 +70,8 @@ struct MonthView: View {
                 refresh()
             }
             .onChange(of: month) { refresh() }
+            // Time off may have changed meanwhile.
+            .onChange(of: store.data.people) { refresh() }
             .confirmationDialog(tr("Replace the shifts of {}?", title(month)), isPresented: $asksToReplace,
                                 titleVisibility: .visible) {
                 Button(tr("Make the rota")) { make() }

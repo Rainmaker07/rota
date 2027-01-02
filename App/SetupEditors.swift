@@ -23,7 +23,11 @@ struct MonthTimes: View {
     }
 }
 
-func timesAMonth(_ count: Int) -> String { count == 1 ? tr("Once a month") : tr("{} times a month", "\(count)") }
+func timesAMonth(_ count: Int) -> String {
+    if count == Settings.everyDay { return tr("Every day") }
+    if count == Settings.everyWeek { return tr("Every week") }
+    return count == 1 ? tr("Once a month") : tr("{} times a month", "\(count)")
+}
 
 /// Start and end pickers that never let the end come before the start.
 struct SpanRows: View {
@@ -174,6 +178,7 @@ struct PersonEditor: View {
                     Picker(tr("How often"), selection: $store.data.settings.backOfficeWeeksByPerson[person.id]) {
                         let common = store.data.settings.backOfficeWeeks
                         Text(tr("Like everyone ({})", common.map(timesAMonth) ?? tr("Every week"))).tag(Int?.none)
+                        Text(tr("Every day")).tag(Int?.some(Settings.everyDay))
                         Text(tr("Every week")).tag(Int?.some(Settings.everyWeek))
                         MonthTimes()
                     }
@@ -183,6 +188,7 @@ struct PersonEditor: View {
             } footer: {
                 Text(tr("An amount of their own is for the days they normally work. It only shrinks when they are on holiday or sick."))
                 Text(tr("With a number of times a month, the app picks the weeks and gives different people different ones."))
+                Text(tr("With “Every day”, the amount is for each day they work."))
             }
         }
         .navigationTitle(index.map { store.data.people[$0].name } ?? person.name)

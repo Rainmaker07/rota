@@ -486,4 +486,16 @@ let german: [String: String] = [
         "Aushilfe von anderen Etagen",
     "no manager or deputy": "keine Leitung oder Stellvertretung",
     "Bookseller": "Buchhändler", "Helper": "Aushilfe",
+    "With “Every day”, the amount is for each day they work.":
+        "Bei „Jeden Tag“ gilt die Menge für jeden Arbeitstag.",
+    "Back office per day":
+        "Backoffice pro Tag",
+    "Everyone gets this amount on each day they work. Time left over is shown as flexible.":
+        "Alle bekommen diese Menge an jedem Arbeitstag. Übrige Zeit wird als flexibel gezeigt.",
+    "Choose":
+        "Auswählen",
+    "Nothing yet.":
+        "Noch nichts.",
+    "This month":
+        "Dieser Monat",
 ]

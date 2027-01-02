@@ -468,19 +468,24 @@ private struct OfficePage: View {
                 }
                 if settings.backOfficeWeek != nil {
                     Picker(tr("How often"), selection: $store.data.settings.backOfficeWeeks) {
+                        Text(tr("Every day")).tag(Int?.some(Settings.everyDay))
                         Text(tr("Every week")).tag(Int?.none)
                         MonthTimes()
                     }
-                    Stepper(tr("A full week is {} days", "\(settings.fullWeekDays)"),
-                            value: $store.data.settings.fullWeekDays, in: 1...7)
+                    if settings.backOfficeWeeks != Settings.everyDay {
+                        Stepper(tr("A full week is {} days", "\(settings.fullWeekDays)"),
+                                value: $store.data.settings.fullWeekDays, in: 1...7)
+                    }
                 }
                 TimePicker(title: tr("Earliest start"), minutes: $store.data.settings.backOfficeFrom,
                            range: 0...(24 * 60 - slotMinutes))
             } header: {
-                Text(tr("Back office per week"))
+                Text(tr(settings.backOfficeWeeks == Settings.everyDay ? "Back office per day" : "Back office per week"))
             } footer: {
                 Text(tr(settings.backOfficeWeek == nil
                     ? "After the earliest start, all time without customers, a task or a break is back office."
+                    : settings.backOfficeWeeks == Settings.everyDay
+                    ? "Everyone gets this amount on each day they work. Time left over is shown as flexible."
                     : "People who work fewer days than a full week get less. It goes where the most people are left at work. Time left over is shown as flexible."))
             }
             Section {

@@ -60,6 +60,16 @@ extension Planner {
             }
             cost += Double(max(0, need - office - setOffice)) * Weight.missingInOffice
         }
+        // An amount for every day has to come out on each day by itself.
+        if facts.officeFrom < slotsPerDay {
+            for w in facts.workers.indices {
+                guard let target = facts.dailyOffice[w] else { continue }
+                var have = 0.0
+                for slot in facts.workers[w].slots where day[w, slot] == .office { have += 1 }
+                let gap = have - target
+                cost += abs(gap) * Weight.backOfficeAmount + gap * gap * 2
+            }
+        }
         var allServing = 0
         for turn in day.turns {
             cost += Double((turn.people - turn.servers.count) * turn.slots.count) * Weight.missingWithCustomers
