@@ -324,7 +324,7 @@ private struct RunBar: View {
                 }
             }
             .disabled(!store.canRun || store.isPlanning)
-            Text(status).font(.footnote).foregroundStyle(.secondary).multilineTextAlignment(.center)
+            Text(status).font(.footnote).foregroundStyle(.secondary).lineLimit(1).minimumScaleFactor(0.7)
         }
         .padding(.horizontal, 20)
         .padding(.vertical, 10)
@@ -347,7 +347,7 @@ private struct RunBar: View {
     private var status: String {
         if store.plan == nil { return tr("Nothing is planned until you tap Run.") }
         if store.planIsOutOfDate { return tr("Something changed since the last run.") }
-        return tr(store.mainReplanDay == nil ? "This week is planned." : "This week is planned. Earlier days stay as they are.")
+        return tr(store.mainReplanDay == nil ? "This week is planned." : "Planned. Earlier days stay.")
     }
 }
 

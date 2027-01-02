@@ -57,8 +57,8 @@ let german: [String: String] = [
     "Previous week": "Vorherige Woche", "Next week": "Nächste Woche", "Copy last week": "Letzte Woche kopieren",
     "Other hours…": "Andere Zeiten …",
     "Planning…": "Wird geplant …", "Run the plan": "Plan erstellen", "Run again": "Neu erstellen",
-    "Nothing is planned until you tap Run.": "Erst wenn du tippst, wird geplant.",
-    "Something changed since the last run.": "Seit dem letzten Plan hat sich etwas geändert.",
+    "Nothing is planned until you tap Run.": "Geplant wird erst beim Tippen.",
+    "Something changed since the last run.": "Seit dem Planen geändert.",
     "This week is planned.": "Diese Woche ist geplant.",
     "Shift": "Schicht",
     "The shift decides which tasks they can get.": "Die Schicht bestimmt, welche Aufgaben möglich sind.",
@@ -142,8 +142,7 @@ let german: [String: String] = [
     "Replan from tomorrow": "Ab morgen neu planen",
     "Replan the whole week": "Ganze Woche neu planen",
     "More ways to replan": "Weitere Möglichkeiten",
-    "This week is planned. Earlier days stay as they are.":
-        "Diese Woche ist geplant. Vergangene Tage bleiben, wie sie sind.",
+    "Planned. Earlier days stay.": "Geplant. Frühere Tage bleiben.",
     "Replan a week that is over?": "Eine vergangene Woche neu planen?",
     "The record of who did what that week changes, and with it the fairness of later weeks.":
         "Damit ändert sich, wer in dieser Woche was gemacht hat, und so auch die Verteilung in späteren Wochen.",
