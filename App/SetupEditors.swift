@@ -55,7 +55,7 @@ struct TimePicker: View {
     }
 }
 
-private struct CheckRow: View {
+struct CheckRow: View {
     let title: String
     let isOn: Bool
     let action: () -> Void
