@@ -186,6 +186,8 @@ private struct Timeline: View {
                     .rotationEffect(.degrees(selected == person.id ? 180 : 0))
             }
             PersonBar(person: person, range: range, now: now).frame(height: 34)
+            if let area = person.area { Label(area.name, systemImage: "mappin.and.ellipse").font(.footnote.weight(.semibold)) }
+            if let tidy = person.tidyTexts.first { Label(tidy, systemImage: "sparkles").font(.footnote) }
             // Blocks are often too narrow for a name, and some tasks have no block at all.
             if !person.taskTexts.isEmpty {
                 Label(person.taskTexts.joined(separator: ", "), systemImage: "checklist").font(.footnote)
@@ -196,7 +198,8 @@ private struct Timeline: View {
         .accessibilityElement(children: .ignore)
         .accessibilityAddTraits(.isButton)
         .accessibilityLabel("\(person.name), \(person.hours.text)")
-        .accessibilityValue((person.blocks.map { "\($0.title) \($0.span.text)" } + person.duties.map(\.text))
+        .accessibilityValue(([person.area?.name].compactMap { $0 } + person.blocks.map { "\($0.title) \($0.span.text)" }
+            + person.duties.map(\.text) + person.tidyTexts)
             .joined(separator: ", "))
     }
 
@@ -229,6 +232,17 @@ private struct PersonDetails: View {
 
     var body: some View {
         VStack(alignment: .leading, spacing: 0) {
+            if !settings.areas.isEmpty {
+                Menu { areaChoices } label: {
+                    line(tr("Area"), person.area?.name ?? tr("None"), isLocked: person.areaByHand == true, isMenu: true)
+                }
+                .buttonStyle(.plain)
+                Menu { tidyChoices } label: {
+                    line(tr("Closing"), person.tidyTexts.first ?? tr("Nothing to tidy"), isLocked: person.tidyByHand == true,
+                         isMenu: true)
+                }
+                .buttonStyle(.plain)
+            }
             ForEach(person.blocks, id: \.self) { block in
                 if block.activity == .flexible {
                     line(block.span.text, block.title, isLocked: false, isMenu: false)
@@ -249,6 +263,22 @@ private struct PersonDetails: View {
         .font(.subheadline)
         .padding(.horizontal, 12)
         .background(Color(.secondarySystemBackground), in: RoundedRectangle(cornerRadius: 12))
+    }
+
+    @ViewBuilder private var areaChoices: some View {
+        ForEach(settings.areas) { area in
+            Toggle(area.name, isOn: Binding { person.area?.id == area.id } set: { _ in
+                store.editDay { $0.setArea(area, of: person.personID, areas: settings.areas) }
+            })
+        }
+    }
+
+    @ViewBuilder private var tidyChoices: some View {
+        ForEach(settings.areas) { area in
+            Toggle(area.name, isOn: Binding { person.tidy.contains { $0.id == area.id } } set: { _ in
+                store.editDay { $0.toggleTidy(area, of: person.personID) }
+            })
+        }
     }
 
     private func line(_ time: String, _ title: String, isLocked: Bool, isMenu: Bool) -> some View {

@@ -180,7 +180,9 @@ final class Store: ObservableObject {
 
     var planIsOutOfDate: Bool {
         guard let plan, let first = firstChangeableDay else { return false }
-        return plan.isOutOfDate(rota: rota, settings: data.settings, from: first)
+        let fixed = Dictionary(data.people.compactMap { person in person.area.map { (person.id, $0) } },
+                               uniquingKeysWith: { first, _ in first })
+        return fixed != plan.fixedAreas ?? [:] || plan.isOutOfDate(rota: rota, settings: data.settings, from: first)
     }
 
     private func hasShifts(from first: Int) -> Bool {
@@ -356,6 +358,13 @@ final class Store: ObservableObject {
         } else {
             changed.settings.shifts.append(type)
         }
+        data = changed
+    }
+
+    func removeArea(_ area: Area) {
+        var changed = data
+        changed.settings.areas.removeAll { $0.id == area.id }
+        for index in changed.people.indices where changed.people[index].area == area.id { changed.people[index].area = nil }
         data = changed
     }
 

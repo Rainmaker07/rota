@@ -48,8 +48,8 @@ enum ExportLayout: String, CaseIterable, Identifiable {
             header: titles.map { .init(text: $0, fill: .header, bold: true) },
             rows: plan.people.map { person in
                 [
-                    .init(text: "\(person.name)\n\(person.hours.text)", bold: true),
-                    .init(text: person.taskTexts.joined(separator: "\n")),
+                    .init(text: ([person.name, person.hours.text] + [person.area?.name].compactMap { $0 }).joined(separator: "\n"), bold: true),
+                    .init(text: (person.taskTexts + person.tidyTexts).joined(separator: "\n")),
                     .init(text: times(person.spans(.customers)), fill: .tint, bold: true),
                     .init(text: times(person.spans(.breakTime)), bold: true),
                     .init(text: times(person.spans(.backOffice))),
@@ -75,16 +75,16 @@ enum ExportLayout: String, CaseIterable, Identifiable {
             }
         }
         // Tasks without a set length have no half hour to sit in, so they get a row of their own.
-        if plan.people.contains(where: { !$0.duties.isEmpty }) {
+        if plan.people.contains(where: { !$0.duties.isEmpty || !$0.tidy.isEmpty }) {
             rows.insert([.init(text: tr("Tasks"), bold: true)] + plan.people.map { person in
-                let texts = person.duties.map(\.text)
+                let texts = person.duties.map(\.text) + person.tidyTexts
                 return .init(text: texts.joined(separator: "\n"), fill: texts.isEmpty ? .none : .task, bold: true)
             }, at: 0)
         }
         return ExportTable(
             title: title, sheetName: sheetName, widths: [9] + plan.people.map { _ in 16 },
             header: [.init(text: tr("Time"), fill: .header, bold: true)]
-                + plan.people.map { .init(text: "\($0.name)\n\($0.hours.text)", fill: .header, bold: true) },
+                + plan.people.map { .init(text: ([$0.name, $0.hours.text] + [$0.area?.name].compactMap { $0 }).joined(separator: "\n"), fill: .header, bold: true) },
             rows: rows, notes: plan.problems.map(\.text), layout: .halfHourGrid)
     }
 

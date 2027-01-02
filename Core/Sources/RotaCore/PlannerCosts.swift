@@ -183,7 +183,7 @@ extension Planner {
                     result[p, Tally.offset] += Double(abs(offset)) / Double(slotMinutes)
                 }
             }
-            for (t, item) in settings.tasks.enumerated() {
+            for (t, item) in settings.tasks.enumerated() where !item.everyone {
                 let owners = day.people.filter { $0.taskIDs.contains(item.id) }
                 guard !owners.isEmpty else { continue }
                 // The task may have belonged to other shifts back then, so the shift that did it counts too.

@@ -50,6 +50,12 @@ struct PersonDay: Codable, Hashable, Identifiable {
     var hours: TimeSpan
     var blocks: [Block]
     var duties: [Duty] = []
+    var area: Area?
+    /// What they tidy at closing.
+    var tidy: [Area] = []
+    /// Set when chosen by hand, so that planning again keeps it.
+    var areaByHand: Bool?
+    var tidyByHand: Bool?
 
     var id: UUID { personID }
 
@@ -72,6 +78,9 @@ struct PersonDay: Codable, Hashable, Identifiable {
             .sorted { ($0.element.start ?? .max, $0.offset) < ($1.element.start ?? .max, $1.offset) }
             .map { item in item.element.start.map { "\(taskName(item.element.title)) \(clock($0))" } ?? taskName(item.element.title) }
     }
+
+    /// Such as "Tidy: Crime, Travel". Empty when they tidy nothing.
+    var tidyTexts: [String] { tidy.isEmpty ? [] : [tr("Tidy: {}", tidy.map(\.name).joined(separator: ", "))] }
 
     /// How far the break sits from the exact middle of the shift. Negative is early.
     var breakOffset: Int? {
@@ -97,6 +106,10 @@ extension PersonDay {
         hours = try values.decode(TimeSpan.self, forKey: .hours)
         blocks = try values.decode([Block].self, forKey: .blocks)
         duties = try values.read(.duties, or: [])
+        area = try values.decodeIfPresent(Area.self, forKey: .area)
+        tidy = try values.read(.tidy, or: [])
+        areaByHand = try values.decodeIfPresent(Bool.self, forKey: .areaByHand)
+        tidyByHand = try values.decodeIfPresent(Bool.self, forKey: .tidyByHand)
     }
 }
 
@@ -162,6 +175,8 @@ struct WeekPlan: Codable, Hashable {
     var settings: Settings
     /// People whose turn for back office it wasn't this week.
     var withoutOffice: Set<UUID>?
+    /// The fixed areas it was made with, by person.
+    var fixedAreas: [UUID: UUID]?
 
     /// What someone should get this week, in minutes. Nil when all their free time is back office.
     func backOfficeTarget(_ person: UUID) -> Int? {
@@ -263,8 +278,11 @@ extension DayPlan {
             result.append(.noBreak(person.name))
         }
         let done = Set(people.flatMap(\.taskIDs))
-        for task in settings.tasks where task.isDone(on: day, isEvent: event == true) && !done.contains(task.id) {
-            result.append(.task(task.name, task.start))
+        for task in settings.tasks where task.isDone(on: day, isEvent: event == true) {
+            let isMissing = task.everyone
+                ? people.contains { task.suits($0.kind, $0.personID) && task.fits($0.hours) && !$0.taskIDs.contains(task.id) }
+                : !done.contains(task.id)
+            if isMissing { result.append(.task(task.name, task.start)) }
         }
         return result
     }

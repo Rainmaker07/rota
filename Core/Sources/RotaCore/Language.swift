@@ -275,4 +275,28 @@ let german: [String: String] = [
     "Days without back office": "Tage ohne Backoffice",
     "On these days nobody gets back office. Weekly hours go on the other days.":
         "An diesen Tagen bekommt niemand Backoffice. Die Wochenstunden liegen an den anderen Tagen.",
+    "Tidy: {}":
+        "Aufräumen: {}",
+    "Areas":
+        "Bereiche",
+    "Area":
+        "Bereich",
+    "None":
+        "Keiner",
+    "Closing":
+        "Abschluss",
+    "Nothing to tidy":
+        "Nichts aufzuräumen",
+    "Everyone":
+        "Alle",
+    "New area":
+        "Neuer Bereich",
+    "App chooses":
+        "App wählt",
+    "Everyone gets an area for the day. Those there at closing also tidy, their own area where possible, so that none is left out. Give a person a fixed area under Team.":
+        "Alle bekommen für den Tag einen Bereich. Wer zum Ladenschluss da ist, räumt außerdem auf, möglichst den eigenen Bereich, sodass keiner fehlt. Einen festen Bereich gibst du unter Team.",
+    "Everyone on the shift gets it":
+        "Alle in der Schicht bekommen sie",
+    "Each person on the ticked shifts does it, not just one.":
+        "Jede Person in den angehakten Schichten erledigt sie, nicht nur eine.",
 ]

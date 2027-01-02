@@ -190,7 +190,8 @@ extension Planner {
         let margin = max(1, worker.slots.count / 5)
         let low = worker.slots.lowerBound + margin, high = worker.slots.upperBound - margin - length
         guard length > 0, low <= high else { return [] }
-        let moments = day.facts.tasks.filter { day.taskWorker[$0] == w }.compactMap(moment)
+        let moments = (day.facts.tasks.filter { day.taskWorker[$0] == w } + day.shared.filter { $0.worker == w }.map(\.task))
+            .compactMap(moment)
         let all = (low...high).filter { start in
             let slots = start..<(start + length)
             return day.count(.task, w, slots) == 0 && day.count(.kept, w, slots) == 0 && !moments.contains(where: slots.contains)

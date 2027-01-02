@@ -119,6 +119,14 @@ struct PersonEditor: View {
                 TextField(tr("Name"), text: $name)
                     .onSubmit { store.rename(person, to: name) }
             }
+            if !store.data.settings.areas.isEmpty, let index {
+                Section {
+                    Picker(tr("Area"), selection: $store.data.people[index].area) {
+                        Text(tr("App chooses")).tag(UUID?.none)
+                        ForEach(store.data.settings.areas) { Text($0.name).tag(UUID?.some($0.id)) }
+                    }
+                }
+            }
             Section {
                 ForEach(store.openDays, id: \.self) { day in
                     Picker(Week.names[day], selection: usual(day)) {
@@ -252,6 +260,11 @@ struct TaskEditor: View {
     var body: some View {
         Form {
             timeSection
+            Section {
+                Toggle(tr("Everyone on the shift gets it"), isOn: $task.everyone)
+            } footer: {
+                Text(tr("Each person on the ticked shifts does it, not just one."))
+            }
             Section(tr("Shifts that can get it")) {
                 Choices(all: store.data.settings.shifts.map { (id: $0.id, title: "\($0.title) \($0.span.text)") },
                         chosen: $task.shifts)

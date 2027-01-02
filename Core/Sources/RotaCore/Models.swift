@@ -35,6 +35,8 @@ struct Person: Codable, Identifiable, Hashable {
     var usual: [Int: Shift]?
     /// What this person is called in imported rotas, once one has been matched to them.
     var rosterName: String?
+    /// The area of the shop they look after. Nil lets the app choose day by day.
+    var area: UUID?
 }
 
 /// Why someone who would normally work is away.
@@ -67,6 +69,8 @@ struct DailyTask: Codable, Identifiable, Hashable {
     var days: Set<Int> = []
     /// Only done on days with an event (EVT), such as a book release.
     var eventOnly = false
+    /// Everyone on the shifts that can get it does it, instead of one person.
+    var everyone = false
     /// People who can't do this task. Kept this way round so that new people can do it.
     var excluded: Set<UUID> = []
     /// Nil lets the planner choose when.
@@ -77,6 +81,11 @@ struct DailyTask: Codable, Identifiable, Hashable {
     var title: String { taskName(name) }
     /// Set only to days that are closed, so it is never done.
     func isNever(openDays: Set<Int>) -> Bool { !days.isEmpty && days.isDisjoint(with: openDays) }
+    /// Whether someone working these hours is there when it is done.
+    func fits(_ hours: TimeSpan) -> Bool {
+        guard let start else { return true }
+        return hours.start <= start && start < hours.end && start + (minutes ?? 0) <= hours.end
+    }
     func suits(_ shift: ShiftID) -> Bool { shifts.isEmpty || shifts.contains(shift) }
     func suits(_ shift: ShiftID, _ person: UUID) -> Bool { suits(shift) && !excluded.contains(person) }
     func isDone(on day: Int, isEvent: Bool) -> Bool { (days.isEmpty || days.contains(day)) && (isEvent || !eventOnly) }
@@ -94,6 +103,7 @@ extension DailyTask {
         minutes = try values.decodeIfPresent(Int.self, forKey: .minutes)
         days = try values.read(.days, or: [])
         eventOnly = try values.read(.eventOnly, or: false)
+        everyone = try values.read(.everyone, or: false)
         excluded = try values.read(.excluded, or: [])
         if let saved = try values.decodeIfPresent(Set<ShiftID>.self, forKey: .shifts) {
             shifts = saved
@@ -156,6 +166,8 @@ struct Settings: Codable, Hashable {
     var checksWorkingTime = true
     /// Only shifts with this text are taken from an imported rota. Empty takes every shift.
     var importMarker = "R-1. OG"
+    /// The areas of the shop.
+    var areas: [Area] = []
 
     func backOfficeWeek(_ person: UUID) -> Int? { backOfficeWeekByPerson[person] ?? backOfficeWeek }
 
@@ -235,6 +247,7 @@ extension Settings {
         fullWeekDays = try values.read(.fullWeekDays, or: 5)
         checksWorkingTime = try values.read(.checksWorkingTime, or: true)
         importMarker = try values.read(.importMarker, or: "R-1. OG")
+        areas = try values.read(.areas, or: [])
     }
 }
 

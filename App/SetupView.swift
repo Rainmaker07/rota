@@ -14,6 +14,7 @@ struct SetupView: View {
                     page(tr("Shifts and open days"), "clock.fill", settings.shifts.map(\.title).joined(separator: ", ")) { ShiftsPage() }
                 }
                 Section {
+                    page(tr("Areas"), "mappin.and.ellipse", "\(settings.areas.count)") { AreasPage() }
                     page(tr("Tasks"), "checklist", "\(settings.tasks.count)",
                          warns: settings.tasks.contains { $0.isNever(openDays: settings.openDays) }) { TasksPage() }
                     page(tr("Customers"), "person.wave.2.fill", timesText(settings.customerTimes),
@@ -216,10 +217,41 @@ private struct TasksPage: View {
         let shifts = task.shifts.isEmpty ? tr("Every shift")
             : store.data.settings.shifts.filter { task.shifts.contains($0.id) }.map(\.title).joined(separator: ", ")
         var parts = [shifts]
+        if task.everyone { parts.append(tr("Everyone")) }
         if !task.days.isEmpty { parts.append(daysText(task.days)) }
         if task.eventOnly { parts.append("EVT") }
         if !task.excluded.isEmpty { parts.append(people(store.data.people.filter { !task.excluded.contains($0.id) }.count)) }
         return parts.joined(separator: " · ")
+    }
+}
+
+private struct AreasPage: View {
+    @EnvironmentObject private var store: Store
+    @State private var newName = ""
+
+    var body: some View {
+        Form {
+            Section {
+                ForEach($store.data.settings.areas) { $area in
+                    TextField(tr("Area"), text: $area.name)
+                }
+                .onDelete { offsets in offsets.map { store.data.settings.areas[$0] }.forEach(store.removeArea) }
+                .onMove { store.data.settings.areas.move(fromOffsets: $0, toOffset: $1) }
+                HStack {
+                    TextField(tr("New area"), text: $newName).onSubmit(add)
+                    Button(tr("Add"), action: add)
+                        .disabled(newName.trimmingCharacters(in: .whitespaces).isEmpty)
+                }
+            } footer: {
+                Text(tr("Everyone gets an area for the day. Those there at closing also tidy, their own area where possible, so that none is left out. Give a person a fixed area under Team."))
+            }
+        }
+    }
+
+    private func add() {
+        let name = newName.trimmingCharacters(in: .whitespacesAndNewlines)
+        if !name.isEmpty { store.data.settings.areas.append(Area(name: name)) }
+        newName = ""
     }
 }
 

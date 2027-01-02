@@ -67,8 +67,12 @@ struct Planner {
             lock.unlock()
         }
         let best = results.min { ($0.cost, $0.attempt) < ($1.cost, $1.attempt) }
-        return WeekPlan(days: kept + (best?.days ?? []), rota: rota, settings: settings,
-                        withoutOffice: withoutOffice.isEmpty ? nil : withoutOffice)
+        var planned = best?.days ?? []
+        assignAreas(&planned, areas: settings.areas, people: people, earlier: history + kept, previous: previous)
+        let fixed = Dictionary(people.compactMap { person in person.area.map { (person.id, $0) } },
+                               uniquingKeysWith: { first, _ in first })
+        return WeekPlan(days: kept + planned, rota: rota, settings: settings, withoutOffice: withoutOffice.isEmpty ? nil : withoutOffice,
+                        fixedAreas: fixed)
     }
 
     // MARK: Working state
@@ -119,6 +123,7 @@ struct Planner {
     /// What does not change about a day, worked out once.
     final class Facts {
         let index: Int
+        let isEvent: Bool
         let workers: [Worker]
         /// The workers who can get each task. Nil when the task isn't done on this day.
         let able: [[Int]?]
@@ -135,13 +140,14 @@ struct Planner {
 
         init(index: Int, isEvent: Bool, workers: [Worker], settings: Settings, officeNeed: [Int], officeFrom: Int) {
             self.index = index
+            self.isEvent = isEvent
             self.workers = workers
             self.officeNeed = officeNeed
             self.officeFrom = officeFrom
             able = settings.tasks.map { task in
-                task.isDone(on: index, isEvent: isEvent) ? workers.indices.filter { task.suits(workers[$0].kind, workers[$0].person.id) } : nil
+                task.isDone(on: index, isEvent: isEvent) && !task.everyone ? workers.indices.filter { task.suits(workers[$0].kind, workers[$0].person.id) } : nil
             }
-            tasks = settings.tasks.indices.filter { settings.tasks[$0].isDone(on: index, isEvent: isEvent) }
+            tasks = settings.tasks.indices.filter { settings.tasks[$0].isDone(on: index, isEvent: isEvent) && !settings.tasks[$0].everyone }
             atWork = (0..<slotsPerDay).map { slot in workers.filter { $0.slots.contains(slot) }.count }
             fullHouse = atWork[officeFrom...].max() ?? 0
             window = (workers.map(\.slots.lowerBound).min() ?? 0)..<(workers.map(\.slots.upperBound).max() ?? 0)
@@ -159,6 +165,8 @@ struct Planner {
         /// The slots set aside for each task. Empty for tasks that take no time.
         var taskSlots: [Range<Int>]
         var locks: [Lock] = []
+        /// Tasks that everyone does. Placed once and not moved. Empty slots for no set length.
+        var shared: [(worker: Int, task: Int, slots: Range<Int>)] = []
 
         var workers: [Worker] { facts.workers }
 
@@ -285,6 +293,10 @@ struct Planner {
                 if give(&trial, t, to: w, &random), trial.respectsLocks { day = trial; return }
             }
         }
+        let shared = settings.tasks.indices.filter {
+            settings.tasks[$0].everyone && settings.tasks[$0].isDone(on: index, isEvent: facts.isEvent)
+        }
+        for t in shared where settings.tasks[t].start != nil { giveEveryone(&day, t, &random) }
         for t in facts.tasks where settings.tasks[t].start != nil { giveOut(t) }
         // Then breaks, as near the middle as the day allows.
         for w in workers.indices.shuffled(using: &random) where day.breakStart[w] == nil {
@@ -293,6 +305,7 @@ struct Planner {
             guard let start = open.min(by: { breakScore(day, w, $0) < breakScore(day, w, $1) }) else { continue }
             place(&day, breakOf: w, at: start, &random)
         }
+        for t in shared where settings.tasks[t].start == nil { giveEveryone(&day, t, &random) }
         for t in facts.tasks where settings.tasks[t].start == nil { giveOut(t) }
         fillTurns(&day, &random)
         return day
@@ -345,6 +358,35 @@ struct Planner {
         }
     }
 
+    // MARK: Tasks for everyone
+
+    /// Puts a task into the day of everyone who can get it and is there then.
+    private func giveEveryone<R: RandomNumberGenerator>(_ day: inout Day, _ t: Int, _ random: inout R) {
+        let item = settings.tasks[t]
+        for w in day.workers.indices {
+            let worker = day.workers[w]
+            guard item.suits(worker.kind, worker.person.id), item.fits(worker.hours) else { continue }
+            var slots = 0..<0
+            if let minutes = item.minutes {
+                let length = (minutes + slotMinutes - 1) / slotMinutes
+                func isFree(_ start: Int) -> Bool {
+                    start + length <= worker.slots.upperBound && day.count(.free, w, start..<(start + length)) == length
+                }
+                if let start = item.start {
+                    slots = slotRange(TimeSpan(start: start, end: start + minutes))
+                    guard day.count(.free, w, slots) == slots.count else { continue }
+                } else {
+                    let starts = worker.slots.filter(isFree)
+                    let even = starts.filter { $0 % 2 == 0 }
+                    guard let start = (even.isEmpty ? starts : even).randomElement(using: &random) else { continue }
+                    slots = start..<(start + length)
+                }
+                for slot in slots { day[w, slot] = .task }
+            }
+            day.shared.append((w, t, slots))
+        }
+    }
+
     // MARK: Result
 
     private func finished(_ day: Day) -> DayPlan {
@@ -354,8 +396,10 @@ struct Planner {
                 day.locks.contains { $0.worker == w && $0.task == task && $0.slots == slots } ? true : nil
             }
             var blocks: [Block] = [], duties: [Duty] = []
-            for (t, item) in settings.tasks.enumerated() where day.taskWorker[t] == w {
-                let slots = day.taskSlots[t]
+            let owned = settings.tasks.indices.filter { day.taskWorker[$0] == w }.map { ($0, day.taskSlots[$0]) }
+                + day.shared.filter { $0.worker == w }.map { ($0.task, $0.slots) }
+            for (t, slots) in owned.sorted(by: { $0.0 < $1.0 }) {
+                let item = settings.tasks[t]
                 if slots.isEmpty {
                     duties.append(Duty(title: item.name, taskID: item.id, start: item.start, locked: isLocked(slots, t)))
                 } else {
