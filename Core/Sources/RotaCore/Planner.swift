@@ -192,12 +192,15 @@ struct Planner {
         let window: Range<Int>
 
         let floors: [UUID: Floor]
+        /// The tasks that are places in goods in.
+        let goodsTasks: [Int]
         /// The back office slots each worker should get today. Nil for those without a daily amount.
         let dailyOffice: [Double?]
 
         init(index: Int, isEvent: Bool, workers: [Worker], settings: Settings, officeNeed: [Int], officeFrom: Int,
              floors: [UUID: Floor], noDelivery: Bool) {
             self.floors = floors
+            goodsTasks = settings.allTasks.indices.filter { settings.allTasks[$0].isGoodsIn }
             dailyOffice = workers.map { worker in
                 let id = worker.person.id
                 return settings.isDailyOffice(id) ? settings.backOfficeWeek(id).map { Double($0) / Double(slotMinutes) } : nil
@@ -353,9 +356,11 @@ struct Planner {
         // Tasks with a fixed time go first, each to whoever has the fewest so far today.
         func giveOut(_ t: Int) {
             guard day.taskWorker[t] == nil, let able = facts.able[t] else { return }
-            let order = able.shuffled(using: &random).sorted { a, b in
-                day.taskWorker.filter { $0 == a }.count < day.taskWorker.filter { $0 == b }.count
+            let isGoods = settings.allTasks[t].isGoodsIn
+            func rank(_ w: Int) -> (Int, Int) {
+                (isGoods && workers[w].person.goodsIn != true ? 1 : 0, day.taskWorker.filter { $0 == w }.count)
             }
+            let order = able.shuffled(using: &random).sorted { rank($0) < rank($1) }
             for w in order {
                 var trial = day
                 if give(&trial, t, to: w, &random), trial.respectsLocks { day = trial; return }
@@ -365,6 +370,8 @@ struct Planner {
             settings.allTasks[$0].everyone && settings.allTasks[$0].isDone(on: index, isEvent: facts.isEvent, noDelivery: facts.noDelivery)
         }
         for t in shared where settings.allTasks[t].start != nil { giveEveryone(&day, t, &random) }
+        // Goods in before the rest, so that its own people are still free for it.
+        for t in facts.goodsTasks where facts.tasks.contains(t) { giveOut(t) }
         for t in facts.tasks where settings.allTasks[t].start != nil { giveOut(t) }
         // Then breaks, as near the middle as the day allows.
         for w in workers.indices.shuffled(using: &random) where day.breakStart[w] == nil {

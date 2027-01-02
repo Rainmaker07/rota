@@ -133,7 +133,15 @@ struct PersonEditor: View {
                         ForEach(Role.allCases.filter { !$0.leadsFloor || store.data.settings.floorsOn
                             || store.data.people[index].role == $0 }, id: \.self) { Text($0.title).tag(Role?.some($0)) }
                     }
-                    if store.data.settings.floorsOn, store.data.people[index].role?.hasUsualFloor != false {
+                    if store.data.settings.goodsIn.isOn || store.data.people[index].goodsIn == true {
+                        Toggle(tr("Goods in team"), isOn: Binding {
+                            store.data.people[index].goodsIn ?? false
+                        } set: {
+                            store.data.people[index].goodsIn = $0 ? true : nil
+                        })
+                    }
+                    if store.data.settings.floorsOn, store.data.people[index].role?.hasUsualFloor != false,
+                       store.data.people[index].goodsIn != true {
                         Picker(tr("Floor"), selection: $store.data.people[index].floor) {
                             Text(tr("App chooses")).tag(UUID?.none)
                             ForEach(store.data.settings.floors) { Text($0.name).tag(UUID?.some($0.id)) }

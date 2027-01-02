@@ -91,7 +91,7 @@ private struct TeamPage: View {
     var body: some View {
         Form {
             let groups = teamGroups(store.data.people, settings: store.data.settings)
-            ForEach(groups, id: \.floor?.id) { group in
+            ForEach(groups, id: \.id) { group in
                 Section {
                     ForEach(group.people) { person in
                         // By id, so that a page stays open when a new role or floor moves its row.
@@ -101,7 +101,13 @@ private struct TeamPage: View {
                             }
                     }
                 } header: {
-                    if !store.data.settings.activeFloors.isEmpty { Text(group.floor?.name ?? tr("No usual floor")) }
+                    if let floor = group.floor {
+                        Text(floor.name)
+                    } else if group.isGoodsIn {
+                        Text(tr("Goods in"))
+                    } else if !store.data.settings.activeFloors.isEmpty {
+                        Text(tr("No usual floor"))
+                    }
                 }
             }
             Section {

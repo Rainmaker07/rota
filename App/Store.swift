@@ -175,7 +175,7 @@ final class Store: ObservableObject {
     var planIsOutOfDate: Bool {
         guard let plan, let first = firstChangeableDay else { return false }
         let traits = Dictionary(data.people.map { ($0.id, $0.trait) }, uniquingKeysWith: { first, _ in first })
-        return fixedAreas(data.people) != plan.areasMadeWith || (!data.settings.activeFloors.isEmpty && traits != plan.traits)
+        return fixedAreas(data.people) != plan.areasMadeWith || ((!data.settings.activeFloors.isEmpty || data.settings.goodsIn.isOn) && traits != plan.traits)
             || plan.isOutOfDate(rota: rota, settings: data.settings, from: first)
     }
 

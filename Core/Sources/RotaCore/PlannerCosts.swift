@@ -21,6 +21,7 @@ private enum Weight {
     static let breakOffset = 1.5              // times the distance squared
     // An even day
     static let secondTask = 30.0
+    static let notGoodsPerson = 400.0
     static let customersInDay = 0.8
     static let officeStretch = 9.0, shortOfficeStretch = 14.0
     static let freeQuarterHour = 5.0
@@ -113,6 +114,10 @@ extension Planner {
             }
         }
         for t in facts.tasks where day.taskWorker[t] == nil { cost += Weight.missingTask }
+        // Goods in belongs to its own people as far as they reach.
+        for t in facts.goodsTasks {
+            if let w = day.taskWorker[t], facts.workers[w].person.goodsIn != true { cost += Weight.notGoodsPerson }
+        }
         return cost
     }
 

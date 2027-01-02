@@ -56,9 +56,16 @@ extension DailyTask {
     }
 }
 
-/// The team as it is listed: floor by floor while floors are on, then by role, then those with
-/// the most hours first.
-func teamGroups(_ people: [Person], settings: Settings) -> [(floor: Floor?, people: [Person])] {
+struct TeamGroup {
+    var floor: Floor?
+    var isGoodsIn = false
+    var people: [Person]
+    var id: String { floor?.id.uuidString ?? (isGoodsIn ? "goods" : "others") }
+}
+
+/// The team as it is listed: floor by floor while floors are on, then the goods in team, then the
+/// rest. Within each by role, then those with the most hours first.
+func teamGroups(_ people: [Person], settings: Settings) -> [TeamGroup] {
     func key(_ person: Person) -> (Int, Int, String) {
         let work = person.workDetails
         // A temp's hours are for a month, the others' for a week.
@@ -67,18 +74,23 @@ func teamGroups(_ people: [Person], settings: Settings) -> [(floor: Floor?, peop
     }
     let sorted = people.sorted { key($0) < key($1) }
     let floors = settings.activeFloors
-    guard !floors.isEmpty else { return [(nil, sorted)] }
-    let onFloors: [(floor: Floor?, people: [Person])] = floors.map { floor in
-        (floor, sorted.filter { $0.usualFloor == floor.id })
+    let isGoods: (Person) -> Bool = { settings.goodsIn.isOn && $0.goodsIn == true }
+    var groups = floors.map { floor in
+        TeamGroup(floor: floor, people: sorted.filter { !isGoods($0) && $0.usualFloor == floor.id })
     }
-    let others = sorted.filter { person in !floors.contains { $0.id == person.usualFloor } }
-    return (onFloors + [(nil, others)]).filter { !$0.people.isEmpty }
+    let goods = TeamGroup(isGoodsIn: true, people: sorted.filter(isGoods))
+    let others = TeamGroup(people: sorted.filter { person in
+        !isGoods(person) && !floors.contains { $0.id == person.usualFloor }
+    })
+    // Without floors everyone else comes first, as there is nothing to head them with.
+    groups += floors.isEmpty ? [others, goods] : [goods, others]
+    return groups.filter { !$0.people.isEmpty }
 }
 
 extension Person {
     /// The floor they are normally on, if their role has one.
-    var usualFloor: UUID? { role?.hasUsualFloor == false ? nil : floor }
-    var trait: String { "\(role?.rawValue ?? "") \(usualFloor?.uuidString ?? "")" }
+    var usualFloor: UUID? { role?.hasUsualFloor == false || goodsIn == true ? nil : floor }
+    var trait: String { "\(role?.rawValue ?? "") \(usualFloor?.uuidString ?? "")\(goodsIn == true ? " G" : "")" }
 }
 
 extension PersonDay {
@@ -136,10 +148,12 @@ extension DayPlan {
     /// Where each person is in each slot. Nil while they are not on a floor: away, on a break or
     /// in the back office. Back office that only fills free time does not take anyone off it.
     private func places(_ settings: Settings) -> [[UUID?]] {
-        people.map { person in
+        let goods = Set(settings.allTasks.filter(\.isGoodsIn).map(\.id))
+        return people.map { person in
             var row = [UUID?](repeating: nil, count: slotsPerDay)
             let leaves = person.officeDay == true || settings.backOfficeWeek(person.personID) != nil
-            for block in person.blocks where block.activity != .breakTime && !(block.activity == .backOffice && leaves) {
+            for block in person.blocks where block.activity != .breakTime && !(block.activity == .backOffice && leaves)
+                && !(block.taskID.map(goods.contains) ?? false) {
                 for slot in (block.span.start / slotMinutes)..<min(slotsPerDay, block.span.end / slotMinutes) {
                     let time = slot * slotMinutes
                     let move = person.moves.first { $0.span.start <= time && time < $0.span.end }

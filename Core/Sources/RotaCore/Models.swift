@@ -46,6 +46,9 @@ struct Person: Codable, Identifiable, Hashable {
     /// The floor they are normally on. Nil lets the app choose day by day.
     var floor: UUID?
 
+    /// One of the goods in team: that is their place, in place of a floor.
+    var goodsIn: Bool?
+
     var workDetails: WorkDetails { work ?? WorkDetails() }
 
     /// The areas of the shop they look after. With none the app chooses day by day.

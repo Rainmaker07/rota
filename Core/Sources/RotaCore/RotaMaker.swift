@@ -343,6 +343,8 @@ struct RotaMaker {
                 if choice.side == 1 { late[day.week] += 1 }
                 if choice.isOffice { offices[day.week] += 1 }
                 if choice.isShort { cost += work.contract == .fullTime ? 30 : 6 }
+                // The goods in team is best there when a delivery comes.
+                if people[p].goodsIn == true, day.needsGoods, !choice.coversGoods { cost += 80 }
                 if cell.wish { cost += 70 }
             }
             func hoursCost(_ difference: Int) -> Double {

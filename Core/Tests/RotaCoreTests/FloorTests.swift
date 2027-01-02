@@ -179,4 +179,21 @@ final class FloorTests: XCTestCase {
         // A helper's floor is not used.
         XCTAssertEqual(groups.map { $0.people.map(\.name) }, [["Carla"], ["Dev", "Ben"], ["Finn", "Elif", "Amira"]])
     }
+
+    func testGoodsInPeopleDoGoodsIn() {
+        var settings = Settings()
+        settings.goodsIn = GoodsIn(isOn: true, people: 2, span: TimeSpan(start: 8 * 60, end: 10 * 60))
+        for i in [1, 2] { people[i].goodsIn = true }
+        people[1].floor = floors[0].id
+        XCTAssertNil(people[1].usualFloor)
+        let ids = Set(settings.allTasks.filter(\.isGoodsIn).map(\.id))
+        let plan = Planner.plan(settings: settings, people: people, rota: rota, seed: 1)
+        for day in plan.days {
+            let doing = day.people.filter { !ids.isDisjoint(with: $0.taskIDs) }.map(\.personID)
+            XCTAssertEqual(Set(doing), [people[1].id, people[2].id], "day \(day.day)")
+        }
+        let groups = teamGroups(people, settings: settings)
+        XCTAssertEqual(groups.map(\.isGoodsIn), [false, true])
+        XCTAssertEqual(groups[1].people.map(\.name), ["Ben", "Carla"])
+    }
 }
