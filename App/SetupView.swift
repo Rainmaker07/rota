@@ -261,19 +261,48 @@ private struct ListsPage: View {
 
     var body: some View {
         Form {
-            list(tr("Mornings"), $store.data.settings.morningList)
-            list(tr("Evenings"), $store.data.settings.eveningList)
+            ChecklistSection(title: tr("Mornings"), items: $store.data.settings.morningList)
+            ChecklistSection(title: tr("Evenings"), items: $store.data.settings.eveningList)
+            Section {} footer: {
+                Text(tr("Printed under every day on your own sheet, to cross off."))
+            }
+        }
+        .toolbar { EditButton() }
+    }
+}
+
+private struct ChecklistSection: View {
+    let title: String
+    @Binding var items: [String]
+    @State private var new = ""
+
+    var body: some View {
+        Section {
+            ForEach(items.indices, id: \.self) { index in
+                // A row can still be asked for just after it was removed.
+                TextField(title, text: Binding {
+                    items.indices.contains(index) ? items[index] : ""
+                } set: {
+                    if items.indices.contains(index) { items[index] = $0 }
+                })
+            }
+            .onDelete { items.remove(atOffsets: $0) }
+            .onMove { items.move(fromOffsets: $0, toOffset: $1) }
+            HStack {
+                // Grows, so that a whole list can be pasted in at once.
+                TextField(tr("Add a task"), text: $new, axis: .vertical)
+                Button(tr("Add"), action: add)
+                    .disabled(new.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty)
+            }
+        } header: {
+            Text(title)
         }
     }
 
-    private func list(_ title: String, _ text: Binding<String>) -> some View {
-        Section {
-            TextField(tr("One thing per line"), text: text, axis: .vertical).lineLimit(5...)
-        } header: {
-            Text(title)
-        } footer: {
-            Text(tr("Printed under the day on your own sheet, to cross off."))
-        }
+    private func add() {
+        items += new.split(whereSeparator: \.isNewline)
+            .map { $0.trimmingCharacters(in: .whitespaces) }.filter { !$0.isEmpty }
+        new = ""
     }
 }
 

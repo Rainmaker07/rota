@@ -90,8 +90,8 @@ extension SheetPage {
             }
         }
 
-        func list(_ text: String) -> [String] {
-            text.split(separator: "\n").map { $0.trimmingCharacters(in: .whitespaces) }.filter { !$0.isEmpty }
+        func list(_ items: [String]) -> [String] {
+            items.map { $0.trimmingCharacters(in: .whitespaces) }.filter { !$0.isEmpty }
         }
         let mornings = list(settings.morningList), evenings = list(settings.eveningList)
         guard !mornings.isEmpty || !evenings.isEmpty else { return }

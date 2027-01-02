@@ -309,7 +309,6 @@ let german: [String: String] = [
     "Evenings": "Abends",
     "d MMM yyyy": "dd.MM.yyyy",
     "Checklists": "Checklisten",
-    "One thing per line": "Eine Sache pro Zeile",
-    "Printed under the day on your own sheet, to cross off.": "Steht auf deinem Blatt unter dem Tag, zum Durchstreichen.",
     "Show the time on my sheet": "Uhrzeit auf meinem Blatt zeigen",
+    "Printed under every day on your own sheet, to cross off.": "Steht auf deinem Blatt unter jedem Tag, zum Durchstreichen.",
 ]

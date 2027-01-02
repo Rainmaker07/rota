@@ -20,8 +20,8 @@ final class OwnSheetTests: XCTestCase {
 
     func testLayout() {
         var (plan, settings) = Self.plan
-        settings.morningList = "Open up\n\n Switch on lights "
-        settings.eveningList = "20:00 Lock up"
+        settings.morningList = ["Open up", "", " Switch on lights "]
+        settings.eveningList = ["20:00 Lock up"]
         let timed = settings.tasks.firstIndex { $0.start != nil }!
         settings.tasks[timed].showsTime = true
         let page = SheetPage(plan, date: "09.01.2027", settings: settings)
@@ -48,8 +48,8 @@ final class OwnSheetTests: XCTestCase {
 
     func testExcelFile() throws {
         var (plan, settings) = Self.plan
-        settings.morningList = "Open up"
-        settings.eveningList = "Lock up"
+        settings.morningList = ["Open up"]
+        settings.eveningList = ["Lock up"]
         let page = SheetPage(plan, date: "09.01.2027", settings: settings)
         let data = ExcelWriter.workbook([(name: "Samstag 9.1.", page: page)])
         XCTAssertEqual(data.prefix(2), Data("PK".utf8))
