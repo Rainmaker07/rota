@@ -422,4 +422,66 @@ let german: [String: String] = [
         "Wenn die Stunden es verlangen, kürzt der Dienstplan Schichten, aber nicht darunter.",
     "Staffing":
         "Besetzung",
+    "Manager":
+        "Filialleitung",
+    "Deputy manager":
+        "Stellvertretung",
+    "Floor manager":
+        "Etagenleitung",
+    "Goods in":
+        "Wareneingang",
+    "Too few people on {}: {}":
+        "Zu wenige auf {}: {}",
+    "{} of {} for goods in":
+        "{} von {} für den Wareneingang",
+    "Floors":
+        "Etagen",
+    "Multiple floors":
+        "Mehrere Etagen",
+    "New floor":
+        "Neue Etage",
+    "Floor":
+        "Etage",
+    "People needed":
+        "Benötigte Personen",
+    "Each floor needs its number of people while you serve customers, not counting breaks and back office. The app moves someone over where a floor would fall short.":
+        "Jede Etage braucht während der Kundenzeiten ihre Anzahl an Personen, Pausen und Backoffice zählen nicht. Die App schickt jemanden hinüber, wenn auf einer Etage jemand fehlt.",
+    "Role":
+        "Rolle",
+    "No role":
+        "Keine Rolle",
+    "Any floor":
+        "Jede Etage",
+    "Only for":
+        "Nur für",
+    "Nothing ticked means anyone.":
+        "Nichts angehakt heißt: alle.",
+    "Move to {}":
+        "Nach {}",
+    "Work on another floor":
+        "Auf einer anderen Etage",
+    "On {}":
+        "Auf {}",
+    "Goods in needs people":
+        "Wareneingang braucht Leute",
+    "Days without deliveries":
+        "Tage ohne Lieferung",
+    "The day plan gives this many people goods in, and a made rota has them at work for it. For a single day without a delivery, untick it in Week.":
+        "Der Tagesplan teilt so viele Personen zum Wareneingang ein, und der Dienstplan hat sie dafür da. Für einen einzelnen Tag ohne Lieferung nimm in der Woche den Haken weg.",
+    "Delivery on {}":
+        "Lieferung am {}",
+    "GI":
+        "WE",
+    "Full back office day":
+        "Ganzer Backoffice-Tag",
+    "For managers. Tick this on a shift to use it for a whole day in the back office.":
+        "Für die Leitung. Eine so angehakte Schicht ist ein ganzer Tag im Backoffice.",
+    "Back office days a week":
+        "Backoffice-Tage pro Woche",
+    "Only for managers":
+        "Nur für die Leitung",
+    "Back office day":
+        "Backoffice-Tag",
+    "Cover from other floors":
+        "Aushilfe von anderen Etagen",
 ]

@@ -95,10 +95,17 @@ struct ExportView: View {
         let target = folder.appendingPathComponent(name).appendingPathExtension(choice.format == .pdf ? "pdf" : "xlsx")
         let data: Data
         if choice.layout == .own {
-            let pages = plans.map { plan -> (name: String, page: SheetPage) in
+            // One page a day, or one a floor each day.
+            let floors: [Floor?] = settings.activeFloors.isEmpty ? [nil] : settings.activeFloors
+            let pages = plans.flatMap { plan -> [(name: String, page: SheetPage)] in
                 let date = Week.date(plan.day, monday)
-                let page = SheetPage(plan, date: Week.format(date, tr("d MMM yyyy")), settings: settings)
-                return (Week.shortDay(date), page)
+                return floors.enumerated().map { number, floor -> (name: String, page: SheetPage) in
+                    let page = SheetPage(plan, date: Week.format(date, tr("d MMM yyyy")), settings: settings, floor: floor)
+                    // Excel allows 31 characters and no slashes or brackets, and each name once.
+                    let name = floor.map { " \(number + 1) \($0.name)" } ?? ""
+                    let clean = (Week.shortDay(date) + name).filter { !"[]:*?/\\".contains($0) }
+                    return (name: String(clean.prefix(31)), page: page)
+                }
             }
             data = choice.format == .pdf ? PDFWriter.document(pages.map(\.page)) : ExcelWriter.workbook(pages)
         } else {

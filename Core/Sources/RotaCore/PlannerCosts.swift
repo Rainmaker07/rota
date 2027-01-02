@@ -138,7 +138,7 @@ extension Planner {
     }
 
     func tally(_ day: Day) -> Tally {
-        var result = Tally(people: people.count, tasks: settings.tasks.count)
+        var result = Tally(people: people.count, tasks: settings.allTasks.count)
         for w in day.workers.indices {
             let worker = day.workers[w], p = worker.index
             var serving = 0.0, office = 0.0
@@ -169,7 +169,7 @@ extension Planner {
 
     /// The same sums for finished days, from earlier weeks or earlier this week.
     func sum(_ days: [DayPlan]) -> Tally {
-        var result = Tally(people: people.count, tasks: settings.tasks.count)
+        var result = Tally(people: people.count, tasks: settings.allTasks.count)
         let places = Dictionary(people.enumerated().map { ($1.id, $0) }, uniquingKeysWith: { first, _ in first })
         for day in days {
             for entry in day.people {
@@ -183,7 +183,7 @@ extension Planner {
                     result[p, Tally.offset] += Double(abs(offset)) / Double(slotMinutes)
                 }
             }
-            for (t, item) in settings.tasks.enumerated() where !item.everyone {
+            for (t, item) in settings.allTasks.enumerated() where !item.everyone {
                 let owners = day.people.filter { $0.taskIDs.contains(item.id) }
                 guard !owners.isEmpty else { continue }
                 // The task may have belonged to other shifts back then, so the shift that did it counts too.

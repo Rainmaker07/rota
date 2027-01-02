@@ -234,14 +234,14 @@ extension Planner {
 
     /// The slot of a task that has a start but takes no time. Its person must be there and not on a break.
     private func moment(_ t: Int) -> Int? {
-        settings.tasks[t].minutes == nil ? settings.tasks[t].start.map { $0 / slotMinutes } : nil
+        settings.allTasks[t].minutes == nil ? settings.allTasks[t].start.map { $0 / slotMinutes } : nil
     }
 
     /// Gives a task to someone else, or swaps two people's tasks.
     private func moveTask<R: RandomNumberGenerator>(_ day: inout Day, _ random: inout R) -> Bool {
         guard let t = day.facts.tasks.randomElement(using: &random),
               let to = day.facts.able[t]?.randomElement(using: &random),
-              to != day.taskWorker[t] || settings.tasks[t].start == nil else { return false }
+              to != day.taskWorker[t] || settings.allTasks[t].start == nil else { return false }
         let from = day.taskWorker[t]
         clear(&day, t)
         // Half of the time, hand one of the other person's tasks back in exchange.
@@ -262,8 +262,9 @@ extension Planner {
 
     /// Gives a task to someone if it fits their day, picking a time when the task has none.
     func give<R: RandomNumberGenerator>(_ day: inout Day, _ t: Int, to w: Int, _ random: inout R) -> Bool {
-        let item = settings.tasks[t], worker = day.workers[w]
-        guard item.suits(worker.kind, worker.person.id) else { return false }
+        let item = settings.allTasks[t], worker = day.workers[w]
+        guard item.suits(worker.kind, worker.person.id),
+              item.allows(role: worker.person.role, floor: day.facts.floors[worker.person.id]?.id) else { return false }
         func isOpen(_ slot: Int) -> Bool { ![.away, .pause, .task, .kept].contains(day[w, slot]) }
         guard let minutes = item.minutes else {
             if let slot = moment(t), !worker.slots.contains(slot) || day[w, slot] == .pause { return false }

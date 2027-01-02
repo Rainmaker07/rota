@@ -24,6 +24,8 @@ struct ShiftType: Codable, Identifiable, Hashable {
     /// Nil for the two built-in shifts until someone renames them, so they follow the language.
     var name: String?
     var span: TimeSpan
+    /// A whole day in the back office, for managers.
+    var isOffice: Bool?
 
     var title: String { name ?? (id == "early" ? tr("Early") : tr("Late")) }
 }
@@ -39,6 +41,9 @@ struct Person: Codable, Identifiable, Hashable {
     var area: UUID?
     /// Contract and time off, for making rotas. Nil until someone fills it in.
     var work: WorkDetails?
+    var role: Role?
+    /// The floor they are normally on. Nil lets the app choose day by day.
+    var floor: UUID?
 
     var workDetails: WorkDetails { work ?? WorkDetails() }
 }
@@ -77,12 +82,18 @@ struct DailyTask: Codable, Identifiable, Hashable {
     var everyone = false
     /// Puts the time in front of it on the team's own sheet.
     var showsTime = false
+    /// Only these roles get it. Empty means anyone.
+    var roles: Set<Role> = []
+    /// Only done on this floor. Nil means any floor.
+    var floor: UUID?
     /// People who can't do this task. Kept this way round so that new people can do it.
     var excluded: Set<UUID> = []
     /// Nil lets the planner choose when.
     var start: Int?
     /// Nil sets no time aside: someone is simply given the task.
     var minutes: Int?
+    /// One place in goods in. Not saved: made from the goods in settings.
+    var isGoodsIn = false
 
     var title: String { taskName(name) }
     /// Set only to days that are closed, so it is never done.
@@ -94,7 +105,9 @@ struct DailyTask: Codable, Identifiable, Hashable {
     }
     func suits(_ shift: ShiftID) -> Bool { shifts.isEmpty || shifts.contains(shift) }
     func suits(_ shift: ShiftID, _ person: UUID) -> Bool { suits(shift) && !excluded.contains(person) }
-    func isDone(on day: Int, isEvent: Bool) -> Bool { (days.isEmpty || days.contains(day)) && (isEvent || !eventOnly) }
+    func isDone(on day: Int, isEvent: Bool, noDelivery: Bool = false) -> Bool {
+        (days.isEmpty || days.contains(day)) && (isEvent || !eventOnly) && !(isGoodsIn && noDelivery)
+    }
 }
 
 extension DailyTask {
@@ -111,6 +124,8 @@ extension DailyTask {
         eventOnly = try values.read(.eventOnly, or: false)
         everyone = try values.read(.everyone, or: false)
         showsTime = try values.read(.showsTime, or: false)
+        roles = try values.read(.roles, or: [])
+        floor = try values.decodeIfPresent(UUID.self, forKey: .floor)
         excluded = try values.read(.excluded, or: [])
         if let saved = try values.decodeIfPresent(Set<ShiftID>.self, forKey: .shifts) {
             shifts = saved
@@ -175,6 +190,9 @@ struct Settings: Codable, Hashable {
     var importMarker = "R-1. OG"
     /// The areas of the shop.
     var areas: [Area] = []
+    var floorsOn = false
+    var floors: [Floor] = []
+    var goodsIn = GoodsIn()
     /// What gets done every morning and evening by whoever is there.
     var morningList: [String] = []
     var eveningList: [String] = []
@@ -193,7 +211,7 @@ struct Settings: Codable, Hashable {
     /// own amount shrinks only for days they are on holiday or sick.
     func backOfficeTarget(_ person: UUID, in rota: WeekRota) -> Int? {
         guard let amount = backOfficeWeek(person) else { return nil }
-        let worked = openDays.filter { rota.shift(person, $0) != nil }.count
+        let worked = openDays.filter { day in rota.shift(person, day).map { !isOfficeShift($0.kind) } ?? false }.count
         guard worked > 0 else { return 0 }
         let full = backOfficeWeekByPerson[person] == nil
             ? max(worked, fullWeekDays)
@@ -214,6 +232,7 @@ struct Settings: Codable, Hashable {
         result.tasks.sort { $0.id.uuidString < $1.id.uuidString }
         result.checksWorkingTime = true
         result.importMarker = ""
+        for index in result.floors.indices { (result.floors[index].morningList, result.floors[index].eveningList) = ([], []) }
         (result.staffing, result.extraDays, result.rotaMonths, result.minShiftMinutes) = ([:], [], [], 0)
         return result
     }
@@ -266,6 +285,9 @@ extension Settings {
         checksWorkingTime = try values.read(.checksWorkingTime, or: true)
         importMarker = try values.read(.importMarker, or: "R-1. OG")
         areas = try values.read(.areas, or: [])
+        floorsOn = try values.read(.floorsOn, or: false)
+        floors = try values.read(.floors, or: [])
+        goodsIn = try values.read(.goodsIn, or: GoodsIn())
         morningList = try values.read(.morningList, or: [])
         eveningList = try values.read(.eveningList, or: [])
         staffing = try values.read(.staffing, or: [:])
@@ -281,8 +303,10 @@ struct WeekRota: Codable, Hashable {
     var absences: [Int: [UUID: Absence]] = [:]
     /// Days with an event (EVT), which need the tasks that are only done then.
     var events: Set<Int> = []
+    /// Days without a delivery, so nobody is needed for goods in.
+    var noGoods: Set<Int> = []
 
-    var isEmpty: Bool { days.isEmpty && absences.isEmpty && events.isEmpty }
+    var isEmpty: Bool { days.isEmpty && absences.isEmpty && events.isEmpty && noGoods.isEmpty }
 
     func shift(_ person: UUID, _ day: Int) -> Shift? { days[day]?[person] }
     func absence(_ person: UUID, _ day: Int) -> Absence? { absences[day]?[person] }
@@ -304,7 +328,7 @@ struct WeekRota: Codable, Hashable {
     func planned(from first: Int, openDays: Set<Int>) -> WeekRota {
         func matters(_ day: Int) -> Bool { day >= first && openDays.contains(day) }
         return WeekRota(days: days.filter { matters($0.key) }, absences: absences.filter { matters($0.key) },
-                        events: events.filter(matters))
+                        events: events.filter(matters), noGoods: noGoods.filter(matters))
     }
 }
 
@@ -315,5 +339,6 @@ extension WeekRota {
         days = try values.decode([Int: [UUID: Shift]].self, forKey: .days)
         absences = try values.read(.absences, or: [:])
         events = try values.read(.events, or: [])
+        noGoods = try values.read(.noGoods, or: [])
     }
 }

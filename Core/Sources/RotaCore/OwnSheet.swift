@@ -40,7 +40,7 @@ extension SheetPage {
     /// Each person has at least this many task lines, so there is room to write.
     private static let leastLines = 5
 
-    init(_ plan: DayPlan, date: String, settings: Settings) {
+    init(_ plan: DayPlan, date: String, settings: Settings, floor: Floor? = nil) {
         let showingTime = Set(settings.tasks.filter(\.showsTime).map(\.id))
         func short(_ minutes: Int) -> String {
             minutes % 60 == 0 ? "\(minutes / 60)" : String(format: "%d:%02d", minutes / 60, minutes % 60)
@@ -50,7 +50,8 @@ extension SheetPage {
 
         let title = Style(size: 14, bold: true, underline: true)
         rows.append(Row(height: 28.5, cells: [
-            Cell(column: 0, text: tr("Daily staff plan"), style: title),
+            Cell(column: 0, text: ([tr("Daily staff plan")] + [floor?.name].compactMap { $0 }).joined(separator: " · "),
+                 style: title),
             Cell(column: 1, text: plan.event == true ? "\(date) · EVT" : date, style: title),
         ]))
         rows.append(Row(height: 7.5))
@@ -61,7 +62,10 @@ extension SheetPage {
         }))
 
         // Earliest first, as on the paper sheet.
-        let people = plan.people.enumerated().sorted { ($0.element.hours.start, $0.offset) < ($1.element.hours.start, $1.offset) }
+        // A floor's page has its own people. Anyone without a floor goes on the first page.
+        let first = settings.activeFloors.first?.id
+        let onPage = plan.people.filter { floor == nil || ($0.floor?.id ?? first) == floor?.id }
+        let people = onPage.enumerated().sorted { ($0.element.hours.start, $0.offset) < ($1.element.hours.start, $1.offset) }
         for person in people.map(\.element) {
             // Only the chosen tasks get their time, in front as on the paper sheet.
             var tasks = person.orderedTasks.map { task in
@@ -69,6 +73,7 @@ extension SheetPage {
                 return String(format: "%d:%02d ", start / 60, start % 60) + taskName(task.title)
             }
             if !person.tidy.isEmpty { tasks.append(tr("Tidy-up {}", person.tidy.map(\.name).joined(separator: " & "))) }
+            tasks += person.moves.map { "\(span($0.span)) → \($0.floor.name)" }
             // The area heads the list, and stays a line of its own when there is none.
             let lines = [person.area?.name ?? ""] + tasks
             let count = max(Self.leastLines, lines.count)
@@ -90,10 +95,23 @@ extension SheetPage {
             }
         }
 
+        // Who comes over from elsewhere.
+        let visits = plan.people.flatMap { person in
+            person.moves.filter { $0.floor.id == floor?.id && person.floor?.id != floor?.id }.map {
+                (start: $0.span.start, text: "\(span($0.span)) \(person.name) (\(person.floor?.name ?? ""))")
+            }
+        }.sorted { $0.start < $1.start }
+        if !visits.isEmpty {
+            rows.append(Row(height: 24))
+            rows.append(Row(height: 18, cells: [Cell(column: 0, text: tr("Cover from other floors"), style: Style(bold: true))]))
+            rows += visits.map { Row(height: 15, cells: [Cell(column: 0, text: $0.text, style: Style(size: 11))]) }
+        }
+
         func list(_ items: [String]) -> [String] {
             items.map { $0.trimmingCharacters(in: .whitespaces) }.filter { !$0.isEmpty }
         }
-        let mornings = list(settings.morningList), evenings = list(settings.eveningList)
+        let mornings = list(settings.morningList + (floor?.morningList ?? []))
+        let evenings = list(settings.eveningList + (floor?.eveningList ?? []))
         guard !mornings.isEmpty || !evenings.isEmpty else { return }
         let plain = Style(size: 11), heading = Style(size: 11, bold: true)
         rows.append(Row(height: 24))

@@ -122,6 +122,21 @@ struct PersonEditor: View {
             Section {
                 NavigationLink(tr("Contract and time off")) { WorkPage(person: person.id) }
             }
+            if let index {
+                Section {
+                    Picker(tr("Role"), selection: $store.data.people[index].role) {
+                        Text(tr("No role")).tag(Role?.none)
+                        ForEach(Role.allCases.filter { $0 != .floorManager || store.data.settings.floorsOn
+                            || store.data.people[index].role == $0 }, id: \.self) { Text($0.title).tag(Role?.some($0)) }
+                    }
+                    if store.data.settings.floorsOn {
+                        Picker(tr("Floor"), selection: $store.data.people[index].floor) {
+                            Text(tr("App chooses")).tag(UUID?.none)
+                            ForEach(store.data.settings.floors) { Text($0.name).tag(UUID?.some($0.id)) }
+                        }
+                    }
+                }
+            }
             if !store.data.settings.areas.isEmpty, let index {
                 Section {
                     Picker(tr("Area"), selection: $store.data.people[index].area) {
@@ -210,6 +225,11 @@ struct ShiftTypeEditor: View {
             } footer: {
                 Text(tr("Changes are saved as you go."))
             }
+            Section {
+                Toggle(tr("Full back office day"), isOn: Binding { type.isOffice ?? false } set: { type.isOffice = $0 ? true : nil })
+            } footer: {
+                Text(tr("For managers. Tick this on a shift to use it for a whole day in the back office."))
+            }
         }
         .navigationTitle(cleanName.isEmpty ? tr("New shift") : cleanName)
         .navigationBarTitleDisplayMode(.inline)
@@ -278,6 +298,25 @@ struct TaskEditor: View {
                         chosen: $task.shifts)
             }
             DayChoices(days: $task.days)
+            if store.data.settings.floorsOn {
+                Section {
+                    Picker(tr("Floor"), selection: $task.floor) {
+                        Text(tr("Any floor")).tag(UUID?.none)
+                        ForEach(store.data.settings.floors) { Text($0.name).tag(UUID?.some($0.id)) }
+                    }
+                }
+            }
+            Section {
+                ForEach(Role.allCases, id: \.self) { role in
+                    CheckRow(title: role.title, isOn: task.roles.contains(role)) {
+                        task.roles.formSymmetricDifference([role])
+                    }
+                }
+            } header: {
+                Text(tr("Only for"))
+            } footer: {
+                Text(tr("Nothing ticked means anyone."))
+            }
             Section {
                 Toggle(tr("Only on EVT days"), isOn: $task.eventOnly)
             } footer: {

@@ -35,8 +35,17 @@ struct WorkPage: View {
                     LabeledContent(tr("Extra hours so far"), value: hoursNumber(details.startBalance))
                 }
             }
+            if Role.canHaveOfficeDays(store.data.people.first { $0.id == person }?.role) {
+                Section {
+                    Stepper(value: work.officeDays, in: 0...5) {
+                        LabeledContent(tr("Back office days a week"), value: "\(details.officeDays)")
+                    }
+                } footer: {
+                    Text(tr("For managers. Tick this on a shift to use it for a whole day in the back office."))
+                }
+            }
             Section(tr("Shifts they can work")) {
-                ForEach(store.data.settings.shifts) { type in
+                ForEach(store.data.settings.shifts.filter { $0.isOffice != true }) { type in
                     CheckRow(title: "\(type.title) \(type.span.text)",
                              isOn: details.shifts.isEmpty || details.shifts.contains(type.id)) { toggle(type.id) }
                 }
@@ -76,7 +85,7 @@ struct WorkPage: View {
     }
 
     private func toggle(_ shift: ShiftID) {
-        let all = Set(store.data.settings.shifts.map(\.id))
+        let all = Set(store.data.settings.shifts.filter { $0.isOffice != true }.map(\.id))
         var chosen = work.wrappedValue.shifts.isEmpty ? all : work.wrappedValue.shifts
         chosen.formSymmetricDifference([shift])
         // Nothing chosen means every shift, so the last tick stays.

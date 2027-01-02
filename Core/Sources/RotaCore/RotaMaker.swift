@@ -99,6 +99,8 @@ struct RotaMaker {
         /// Early is -1, late 1, neither 0.
         var side = 0
         var isShort = false
+        var coversGoods = false
+        var isOffice = false
     }
 
     private struct Day {
@@ -108,6 +110,7 @@ struct RotaMaker {
         /// Days since the month's first Monday.
         var number: Int
         var isHoliday: Bool
+        var needsGoods: Bool
         var need: Staffing
     }
 
@@ -149,26 +152,41 @@ struct RotaMaker {
                     guard let date = calendar.date(byAdding: .day, value: weekday, to: monday) else { continue }
                     let key = dayKey(date, calendar)
                     var need = settings.staffing[weekday] ?? Staffing()
+                    // Every floor needs its people from opening to closing.
+                    let floors = settings.activeFloors.reduce(0) { $0 + $1.people }
+                    (need.people, need.openers, need.closers) = (max(need.people, floors), max(need.openers, floors),
+                                                                max(need.closers, floors))
                     need.people += settings.extraDays.filter { $0.day == key }.reduce(0) { $0 + $1.people }
                     days.append(Day(key: key, week: week, weekday: weekday, number: week * 7 + weekday,
-                                    isHoliday: holidays.contains(key), need: need))
+                                    isHoliday: holidays.contains(key),
+                                    needsGoods: settings.goodsIn.isDue(on: weekday)
+                                        && maker.rotas[weekKeys[week]]?.noGoods.contains(weekday) != true,
+                                    need: need))
                 }
             }
             self.days = days
 
-            let opening = settings.shifts.map(\.span.start).min() ?? 0
-            let closing = settings.shifts.map(\.span.end).max() ?? 0
+            let usual = settings.shifts.filter { $0.isOffice != true }
+            let opening = usual.map(\.span.start).min() ?? 0
+            let closing = usual.map(\.span.end).max() ?? 0
+            let goods = settings.goodsIn.span
             func choice(_ shift: Shift, short: Bool) -> Choice {
                 let span = settings.hours(shift)
                 let opens = span.start <= opening, closes = span.end >= closing
-                return Choice(shift: shift, minutes: span.minutes - settings.breakLength(for: span), opens: opens,
-                              closes: closes, side: opens == closes ? 0 : opens ? -1 : 1, isShort: short)
+                let office = settings.isOfficeShift(shift.kind)
+                return Choice(shift: shift, minutes: span.minutes - settings.breakLength(for: span), opens: opens && !office,
+                              closes: closes && !office, side: office || opens == closes ? 0 : opens ? -1 : 1, isShort: short,
+                              coversGoods: !office && span.start <= goods.start && span.end >= goods.end, isOffice: office)
             }
 
             for person in people {
                 let work = person.workDetails
                 var list = [Choice()]
-                let types = settings.shifts.filter { work.shifts.isEmpty || work.shifts.contains($0.id) }
+                // Back office days are only for managers who are given some.
+                let officeTypes = work.officeDays > 0 && Role.canHaveOfficeDays(person.role)
+                    ? settings.shifts.filter { $0.isOffice == true } : []
+                for type in officeTypes { list.append(choice(Shift(kind: type.id), short: false)) }
+                let types = usual.filter { work.shifts.isEmpty || work.shifts.contains($0.id) }
                 for type in types {
                     list.append(choice(Shift(kind: type.id), short: false))
                     // Shorter days, cut from the end that does not matter: a closing shift starts later.
@@ -178,6 +196,13 @@ struct RotaMaker {
                             : TimeSpan(start: type.span.start, end: type.span.start + hours)
                         list.append(choice(Shift(kind: type.id, custom: span), short: true))
                     }
+                }
+                // No shift is there for the whole delivery, so goods in gets hours of its own.
+                if settings.goodsIn.isOn, let type = types.first, !types.contains(where: {
+                    $0.span.start <= goods.start && $0.span.end >= goods.end
+                }) {
+                    let end = max(goods.end, goods.start + type.span.minutes)
+                    list.append(choice(Shift(kind: type.id, custom: TimeSpan(start: goods.start, end: end)), short: false))
                 }
                 var row: [Cell] = []
                 for day in days {
@@ -252,13 +277,15 @@ struct RotaMaker {
 
         private var hasKeyHolders: Bool { people.contains { $0.workDetails.hasKeys } }
 
-        private struct Count { var people = 0, openers = 0, closers = 0, openKeys = 0, closeKeys = 0 }
+        private struct Count { var people = 0, openers = 0, closers = 0, openKeys = 0, closeKeys = 0, goods = 0 }
 
         private func count(_ d: Int) -> Count {
             var result = Count()
             for p in people.indices {
                 let choice = choices[p][cells[p][d].choice]
-                guard choice.shift != nil else { continue }
+                // Someone in the back office all day is not one of the people needed.
+                guard choice.shift != nil, !choice.isOffice else { continue }
+                if choice.coversGoods { result.goods += 1 }
                 let keys = people[p].workDetails.hasKeys ? 1 : 0
                 result.people += 1
                 if choice.opens { result.openers += 1; result.openKeys += keys }
@@ -272,6 +299,7 @@ struct RotaMaker {
             let need = days[d].need, have = count(d)
             var cost = 1000 * max(0, need.people - have.people) + 6 * max(0, have.people - need.people)
             cost += 800 * max(0, need.openers - have.openers) + 800 * max(0, need.closers - have.closers)
+            if days[d].needsGoods { cost += 900 * max(0, settings.goodsIn.people - have.goods) }
             if hasKeyHolders { cost += (have.openKeys == 0 ? 900 : 0) + (have.closeKeys == 0 ? 900 : 0) }
             return Double(cost)
         }
@@ -288,6 +316,7 @@ struct RotaMaker {
             var daysIn = [Int](repeating: 0, count: weekKeys.count)
             var early = [Int](repeating: 0, count: weekKeys.count)
             var late = [Int](repeating: 0, count: weekKeys.count)
+            var offices = [Int](repeating: 0, count: weekKeys.count)
             for (d, day) in days.enumerated() {
                 let cell = cells[p][d], choice = choices[p][cell.choice]
                 if cell.absence != nil { paid[day.week] += 1 } else if day.isHoliday { holidays[day.week] += 1 }
@@ -306,6 +335,7 @@ struct RotaMaker {
                 daysIn[day.week] += 1
                 if choice.side == -1 { early[day.week] += 1 }
                 if choice.side == 1 { late[day.week] += 1 }
+                if choice.isOffice { offices[day.week] += 1 }
                 if choice.isShort { cost += work.contract == .fullTime ? 30 : 6 }
                 if cell.wish { cost += 70 }
             }
@@ -321,6 +351,7 @@ struct RotaMaker {
                 // Weekly and week by week: a whole week of one kind of shift is best.
                 cost += 14 * Double(min(early[week], late[week]))
                 cost += 400 * Double(max(0, daysIn[week] + min(paid[week], work.daysPerWeek) - work.daysPerWeek))
+                if choices[p].contains(where: \.isOffice) { cost += 250 * Double(abs(offices[week] - work.officeDays)) }
                 guard work.contract != .temp else { continue }
                 let off = max(-240, min(240, carried[p] / max(1, weekKeys.count)))
                 let credit = min(paid[week], work.daysPerWeek) * work.minutes / max(1, work.daysPerWeek)
@@ -424,6 +455,9 @@ struct RotaMaker {
                 if have.people < day.need.people { missing.append(tr("{} of {} people", "\(have.people)", "\(day.need.people)")) }
                 if have.openers < day.need.openers { missing.append(tr("{} of {} to open", "\(have.openers)", "\(day.need.openers)")) }
                 if have.closers < day.need.closers { missing.append(tr("{} of {} to close", "\(have.closers)", "\(day.need.closers)")) }
+                if day.needsGoods, have.goods < settings.goodsIn.people {
+                    missing.append(tr("{} of {} for goods in", "\(have.goods)", "\(settings.goodsIn.people)"))
+                }
                 if hasKeyHolders, have.openKeys == 0 { missing.append(tr("no key to open")) }
                 if hasKeyHolders, have.closeKeys == 0 { missing.append(tr("no key to close")) }
                 if !missing.isEmpty { result.append("\(date(day)): \(missing.joined(separator: ", "))") }

@@ -176,7 +176,9 @@ final class Store: ObservableObject {
         guard let plan, let first = firstChangeableDay else { return false }
         let fixed = Dictionary(data.people.compactMap { person in person.area.map { (person.id, $0) } },
                                uniquingKeysWith: { first, _ in first })
-        return fixed != plan.fixedAreas ?? [:] || plan.isOutOfDate(rota: rota, settings: data.settings, from: first)
+        let traits = Dictionary(data.people.map { ($0.id, $0.trait) }, uniquingKeysWith: { first, _ in first })
+        return fixed != plan.fixedAreas ?? [:] || (!data.settings.activeFloors.isEmpty && traits != plan.traits)
+            || plan.isOutOfDate(rota: rota, settings: data.settings, from: first)
     }
 
     private func hasShifts(from first: Int) -> Bool {
@@ -222,7 +224,17 @@ final class Store: ObservableObject {
         changeRota { $0.events.formSymmetricDifference([day]) }
     }
 
+    func toggleDelivery(_ day: Int) {
+        changeRota { $0.noGoods.formSymmetricDifference([day]) }
+    }
+
+    /// Only the shop's leaders can have a whole day in the back office.
+    func canWork(_ shift: ShiftID, _ person: Person) -> Bool {
+        !data.settings.isOfficeShift(shift) || Role.canHaveOfficeDays(person.role)
+    }
+
     func setShift(_ shift: Shift?, _ person: Person, _ day: Int) {
+        if let shift, !canWork(shift.kind, person) { return }
         changeRota { $0.set(shift, person.id, day) }
     }
 
@@ -247,6 +259,7 @@ final class Store: ObservableObject {
 
     func paint(_ brush: Brush, _ person: Person, _ day: Int) {
         guard !has(brush, person, day) else { return }
+        if case .shift(let id) = brush, !canWork(id, person) { return }
         changeRota { week in
             switch brush {
             case .shift(let id): week.set(Shift(kind: id), person.id, day)
@@ -378,6 +391,19 @@ final class Store: ObservableObject {
         data = changed
     }
 
+    func removeFloor(_ floor: Floor) {
+        var changed = data
+        changed.settings.floors.removeAll { $0.id == floor.id }
+        for index in changed.people.indices where changed.people[index].floor == floor.id { changed.people[index].floor = nil }
+        for index in changed.settings.areas.indices where changed.settings.areas[index].floor == floor.id {
+            changed.settings.areas[index].floor = nil
+        }
+        for index in changed.settings.tasks.indices where changed.settings.tasks[index].floor == floor.id {
+            changed.settings.tasks[index].floor = nil
+        }
+        data = changed
+    }
+
     func removeArea(_ area: Area) {
         var changed = data
         changed.settings.areas.removeAll { $0.id == area.id }
@@ -456,6 +482,10 @@ final class Store: ObservableObject {
         guard let index = plan?.days.firstIndex(where: { $0.day == day }) else { return }
         var plans = data.plans
         change(&plans[weekKey]!.days[index])
+        if !data.settings.activeFloors.isEmpty {
+            plans[weekKey]!.days[index].coverFloors(data.settings)
+            plans[weekKey]!.days[index].problems = plans[weekKey]!.days[index].findProblems(data.settings)
+        }
         data.plans = plans
     }
 }

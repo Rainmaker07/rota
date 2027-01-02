@@ -56,6 +56,13 @@ struct PersonDay: Codable, Hashable, Identifiable {
     /// Set when chosen by hand, so that planning again keeps it.
     var areaByHand: Bool?
     var tidyByHand: Bool?
+    var role: Role?
+    /// Their floor for the day, and the times they are on another one.
+    var floor: Floor?
+    var moves: [FloorMove] = []
+    var floorByHand: Bool?
+    /// A whole day in the back office.
+    var officeDay: Bool?
 
     var id: UUID { personID }
 
@@ -116,6 +123,11 @@ extension PersonDay {
         tidy = try values.read(.tidy, or: [])
         areaByHand = try values.decodeIfPresent(Bool.self, forKey: .areaByHand)
         tidyByHand = try values.decodeIfPresent(Bool.self, forKey: .tidyByHand)
+        role = try values.decodeIfPresent(Role.self, forKey: .role)
+        floor = try values.decodeIfPresent(Floor.self, forKey: .floor)
+        moves = try values.read(.moves, or: [])
+        floorByHand = try values.decodeIfPresent(Bool.self, forKey: .floorByHand)
+        officeDay = try values.decodeIfPresent(Bool.self, forKey: .officeDay)
     }
 }
 
@@ -125,6 +137,7 @@ enum Problem: Codable, Hashable {
     /// Too many on a break or in the back office together.
     case away([TimeSpan])
     case noBreak(String)
+    case floor(String, [TimeSpan])
     case task(String, Int?)
     /// Text from a plan saved by version 1.0.
     case saved(String)
@@ -132,7 +145,7 @@ enum Problem: Codable, Hashable {
     /// When it happens, for marking on the timeline.
     var spans: [TimeSpan] {
         switch self {
-        case .customers(let spans), .backOffice(let spans), .breaks(let spans), .away(let spans): return spans
+        case .customers(let spans), .backOffice(let spans), .breaks(let spans), .away(let spans), .floor(_, let spans): return spans
         case .noBreak, .task, .saved: return []
         }
     }
@@ -144,6 +157,7 @@ enum Problem: Codable, Hashable {
         case .backOffice(let spans): return tr("Too few people in the back office: {}", list(spans))
         case .breaks(let spans): return tr("Too many people on break: {}", list(spans))
         case .away(let spans): return tr("Too many people on break or in the back office: {}", list(spans))
+        case .floor(let name, let spans): return tr("Too few people on {}: {}", name, list(spans))
         case .noBreak(let name): return tr("No room for a break: {}", name)
         case .task(let name, let start):
             return tr("Nobody free for {}", start.map { "\(taskName(name)) \(clock($0))" } ?? taskName(name))
@@ -158,6 +172,8 @@ struct DayPlan: Codable, Hashable {
     var problems: [Problem]
     /// Set when the day had an event (EVT), so that changes by hand still know which tasks it needs.
     var event: Bool?
+    /// Set when there was no delivery.
+    var noGoods: Bool?
 }
 
 extension DayPlan {
@@ -166,6 +182,7 @@ extension DayPlan {
         day = try values.decode(Int.self, forKey: .day)
         people = try values.decode([PersonDay].self, forKey: .people)
         event = try values.decodeIfPresent(Bool.self, forKey: .event)
+        noGoods = try values.decodeIfPresent(Bool.self, forKey: .noGoods)
         if let texts = try? values.decode([String].self, forKey: .problems) {
             problems = texts.map(Problem.saved)
         } else {
@@ -183,6 +200,8 @@ struct WeekPlan: Codable, Hashable {
     var withoutOffice: Set<UUID>?
     /// The fixed areas it was made with, by person.
     var fixedAreas: [UUID: UUID]?
+    /// Who had which role and usual floor.
+    var traits: [UUID: String]?
 
     /// What someone should get this week, in minutes. Nil when all their free time is back office.
     func backOfficeTarget(_ person: UUID) -> Int? {
@@ -213,6 +232,8 @@ struct Totals: Hashable {
     mutating func add(_ day: PersonDay) {
         shifts += 1
         workedMinutes += day.hours.minutes
+        // A whole day in the back office is not part of sharing out fairly.
+        guard day.officeDay != true else { return }
         customerMinutes += day.minutes(.customers)
         backOfficeMinutes += day.minutes(.backOffice)
         if let position = day.breakPosition, let offset = day.breakOffset {
@@ -272,9 +293,9 @@ extension DayPlan {
         if let spans = stretches({ serving[$0] < wanted[$0] }) { result.append(.customers(spans)) }
         let office = count(.backOffice), officeWanted = needed(settings.backOfficeTimes, from: settings.officeStart(on: day))
         if let spans = stretches({ office[$0] < officeWanted[$0] }) { result.append(.backOffice(spans)) }
-        let resting = count(.breakTime), limit = settings.peopleOnBreakAtOnce
+        let resting = count(.breakTime) { $0.officeDay != true }, limit = settings.peopleOnBreakAtOnce
         // Only people with a set amount are "away" in the back office. For others it fills free time.
-        let setOffice = count(.backOffice) { settings.backOfficeWeek($0.personID) != nil }
+        let setOffice = count(.backOffice) { $0.officeDay != true && settings.backOfficeWeek($0.personID) != nil }
         if let spans = stretches({ resting[$0] > limit }) {
             result.append(.breaks(spans))
         } else if let spans = stretches({ resting[$0] + setOffice[$0] > max(limit, officeWanted[$0]) }) {
@@ -284,12 +305,16 @@ extension DayPlan {
             result.append(.noBreak(person.name))
         }
         let done = Set(people.flatMap(\.taskIDs))
-        for task in settings.tasks where task.isDone(on: day, isEvent: event == true) {
+        for task in settings.allTasks where task.isDone(on: day, isEvent: event == true, noDelivery: noGoods == true) {
             let isMissing = task.everyone
-                ? people.contains { task.suits($0.kind, $0.personID) && task.fits($0.hours) && !$0.taskIDs.contains(task.id) }
+                ? people.contains {
+                    $0.officeDay != true && task.suits($0.kind, $0.personID) && task.allows(role: $0.role, floor: $0.floor?.id)
+                        && task.fits($0.hours) && !$0.taskIDs.contains(task.id)
+                }
                 : !done.contains(task.id)
             if isMissing { result.append(.task(task.name, task.start)) }
         }
+        result += floorProblems(settings)
         return result
     }
 }

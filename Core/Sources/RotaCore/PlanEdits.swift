@@ -64,24 +64,25 @@ extension PersonDay {
 extension DayPlan {
     /// Colleagues who can take over a customer hour or a task, or swap tasks at the same time.
     func colleagues(for block: Block, of person: PersonDay, settings: Settings) -> [PersonDay] {
-        let task = settings.tasks.first { $0.id == block.taskID }
+        let task = settings.allTasks.first { $0.id == block.taskID }
         // Everyone has it already.
         if task?.everyone == true { return [] }
         return people.filter { other in
-            guard other.personID != person.personID else { return false }
+            guard other.personID != person.personID, other.officeDay != true else { return false }
             switch block.activity {
             case .customers:
                 // Never two customer hours in a row.
                 let next = other.spans(.customers).contains { $0.start <= block.span.end && $0.end >= block.span.start }
                 return !next && other.isFree(block.span)
             case .task:
-                guard task?.suits(other.kind, other.personID) ?? true else { return false }
+                guard task?.suits(other.kind, other.personID) ?? true, task?.allows(role: other.role, floor: other.floor?.id) ?? true
+                else { return false }
                 if other.isFree(block.span) { return true }
                 let theirs = other.contents(block.span)
                 guard theirs.count == 1, theirs[0].activity == .task, !theirs[0].isLocked,
                       other.blocks.contains(theirs[0]), theirs[0].span == block.span,
-                      settings.tasks.first(where: { $0.id == theirs[0].taskID })?.everyone != true else { return false }
-                return settings.tasks.first { $0.id == theirs[0].taskID }?.suits(person.kind, person.personID) ?? true
+                      settings.allTasks.first(where: { $0.id == theirs[0].taskID })?.everyone != true else { return false }
+                return settings.allTasks.first { $0.id == theirs[0].taskID }?.suits(person.kind, person.personID) ?? true
             default:
                 return false
             }
@@ -101,10 +102,11 @@ extension DayPlan {
     }
 
     func colleagues(for duty: Duty, of person: PersonDay, settings: Settings) -> [PersonDay] {
-        let task = settings.tasks.first { $0.id == duty.taskID }
+        let task = settings.allTasks.first { $0.id == duty.taskID }
         if task?.everyone == true { return [] }
         return people.filter { other in
-            guard other.personID != person.personID, task?.suits(other.kind, other.personID) ?? true else { return false }
+            guard other.personID != person.personID, task?.suits(other.kind, other.personID) ?? true,
+                  task?.allows(role: other.role, floor: other.floor?.id) ?? true, other.officeDay != true else { return false }
             guard let start = duty.start else { return true }
             return other.hours.start <= start && start < other.hours.end
                 && !other.spans(.breakTime).contains { $0.start <= start && start < $0.end }

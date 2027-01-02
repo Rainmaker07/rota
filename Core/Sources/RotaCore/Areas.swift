@@ -6,6 +6,7 @@ import Foundation
 struct Area: Codable, Identifiable, Hashable {
     var id = UUID()
     var name: String
+    var floor: UUID?
 }
 
 /// People whose shift ends this close to the last one are still there at closing.
@@ -15,22 +16,26 @@ extension DayPlan {
     /// Those still at work at closing, who share out the tidying.
     var closers: [UUID] {
         let last = people.map(\.hours.end).max() ?? 0
-        return people.filter { $0.hours.end >= last - closingMargin }.map(\.personID)
+        return people.filter { $0.officeDay != true && $0.hours.end >= last - closingMargin }.map(\.personID)
+    }
+
+    private func isHere(_ area: Area, _ p: Int) -> Bool {
+        area.floor == nil || people[p].floor == nil || area.floor == people[p].floor?.id
     }
 
     /// Gives each person an area: the one chosen by hand, else their own, else whichever has the
     /// fewest people, and among those the one they have had least. `had` counts earlier days.
     mutating func assignAreas(_ areas: [Area], fixed: [UUID: UUID], byHand: [UUID: Area], had: [UUID: [UUID: Int]]) {
-        for p in people.indices {
+        for p in people.indices where people[p].officeDay != true {
             let id = people[p].personID
             let chosen = byHand[id].flatMap { hand in areas.first { $0.id == hand.id } }
             people[p].areaByHand = chosen == nil ? nil : true
-            people[p].area = chosen ?? areas.first { $0.id == fixed[id] }
+            people[p].area = chosen ?? areas.first { $0.id == fixed[id] && isHere($0, p) }
         }
-        for p in people.indices where people[p].area == nil {
+        for p in people.indices where people[p].area == nil && people[p].officeDay != true {
             let id = people[p].personID
             let load = Dictionary(grouping: people.compactMap(\.area), by: \.id).mapValues(\.count)
-            people[p].area = areas.min { a, b in
+            people[p].area = areas.filter { isHere($0, p) }.min { a, b in
                 (load[a.id] ?? 0, had[id]?[a.id] ?? 0) < (load[b.id] ?? 0, had[id]?[b.id] ?? 0)
             }
         }
@@ -52,6 +57,9 @@ extension DayPlan {
         }
         // Areas left out go first to someone with no area, then to one of two on the same area.
         for area in areas where count(area) == 0 {
+            // Those on the area's floor, if anyone there stays to the end.
+            let onFloor = places.filter { isHere(area, $0) }
+            let places = onFloor.isEmpty ? places : onFloor
             let spare = places.filter { people[$0].tidy.isEmpty }
             let doubled = places.filter { p in people[p].tidy.count == 1 && count(people[p].tidy[0]) > 1 }
             if let p = (spare.isEmpty ? doubled : spare).min(by: { before($0, area) < before($1, area) }) {
@@ -62,7 +70,8 @@ extension DayPlan {
             }
         }
         for p in places where people[p].tidy.isEmpty {
-            if let area = areas.min(by: { (count($0), before(p, $0)) < (count($1), before(p, $1)) }) { people[p].tidy = [area] }
+            let onFloor = areas.filter { isHere($0, p) }
+            if let area = (onFloor.isEmpty ? areas : onFloor).min(by: { (count($0), before(p, $0)) < (count($1), before(p, $1)) }) { people[p].tidy = [area] }
         }
     }
 

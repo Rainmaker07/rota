@@ -15,7 +15,9 @@ struct SetupView: View {
                     page(tr("Staffing"), "person.3.fill", "") { StaffingPage() }
                 }
                 Section {
+                    page(tr("Floors"), "stairs", settings.floorsOn ? "\(settings.floors.count)" : "") { FloorsPage() }
                     page(tr("Areas"), "mappin.and.ellipse", "\(settings.areas.count)") { AreasPage() }
+                    page(tr("Goods in"), "shippingbox.fill", settings.goodsIn.isOn ? settings.goodsIn.span.text : "") { GoodsPage() }
                     page(tr("Checklists"), "list.bullet.clipboard", "") { ListsPage() }
                     page(tr("Tasks"), "checklist", "\(settings.tasks.count)",
                          warns: settings.tasks.contains { $0.isNever(openDays: settings.openDays) }) { TasksPage() }
@@ -235,7 +237,16 @@ private struct AreasPage: View {
         Form {
             Section {
                 ForEach($store.data.settings.areas) { $area in
-                    TextField(tr("Area"), text: $area.name)
+                    HStack {
+                        TextField(tr("Area"), text: $area.name)
+                        if store.data.settings.floorsOn {
+                            Picker(tr("Floor"), selection: $area.floor) {
+                                Text(tr("Any floor")).tag(UUID?.none)
+                                ForEach(store.data.settings.floors) { Text($0.name).tag(UUID?.some($0.id)) }
+                            }
+                            .labelsHidden()
+                        }
+                    }
                 }
                 .onDelete { offsets in offsets.map { store.data.settings.areas[$0] }.forEach(store.removeArea) }
                 .onMove { store.data.settings.areas.move(fromOffsets: $0, toOffset: $1) }
@@ -254,6 +265,100 @@ private struct AreasPage: View {
         let name = newName.trimmingCharacters(in: .whitespacesAndNewlines)
         if !name.isEmpty { store.data.settings.areas.append(Area(name: name)) }
         newName = ""
+    }
+}
+
+private struct FloorsPage: View {
+    @EnvironmentObject private var store: Store
+    @State private var newName = ""
+
+    var body: some View {
+        Form {
+            Section {
+                Toggle(tr("Multiple floors"), isOn: $store.data.settings.floorsOn)
+            } footer: {
+                Text(tr("Each floor needs its number of people while you serve customers, not counting breaks and back office. The app moves someone over where a floor would fall short."))
+            }
+            if store.data.settings.floorsOn {
+                Section {
+                    ForEach($store.data.settings.floors) { $floor in
+                        NavigationLink { FloorPage(id: floor.id) } label: {
+                            LabeledContent(floor.name, value: "\(floor.people)")
+                        }
+                    }
+                    .onDelete { offsets in offsets.map { store.data.settings.floors[$0] }.forEach(store.removeFloor) }
+                    .onMove { store.data.settings.floors.move(fromOffsets: $0, toOffset: $1) }
+                    HStack {
+                        TextField(tr("New floor"), text: $newName).onSubmit(add)
+                        Button(tr("Add"), action: add)
+                            .disabled(newName.trimmingCharacters(in: .whitespaces).isEmpty)
+                    }
+                }
+            }
+        }
+    }
+
+    private func add() {
+        let name = newName.trimmingCharacters(in: .whitespacesAndNewlines)
+        if !name.isEmpty { store.data.settings.floors.append(Floor(name: name)) }
+        newName = ""
+    }
+}
+
+private struct FloorPage: View {
+    @EnvironmentObject private var store: Store
+    let id: UUID
+
+    private var floor: Binding<Floor> {
+        Binding {
+            store.data.settings.floors.first { $0.id == id } ?? Floor(name: "")
+        } set: { new in
+            if let index = store.data.settings.floors.firstIndex(where: { $0.id == id }) { store.data.settings.floors[index] = new }
+        }
+    }
+
+    var body: some View {
+        Form {
+            Section {
+                TextField(tr("Floor"), text: floor.name)
+                Stepper(value: floor.people, in: 0...30) {
+                    LabeledContent(tr("People needed"), value: "\(floor.wrappedValue.people)")
+                }
+            }
+            ChecklistSection(title: tr("Mornings"), items: floor.morningList)
+            ChecklistSection(title: tr("Evenings"), items: floor.eveningList)
+        }
+        .navigationTitle(floor.wrappedValue.name)
+        .toolbar { EditButton() }
+    }
+}
+
+private struct GoodsPage: View {
+    @EnvironmentObject private var store: Store
+
+    var body: some View {
+        Form {
+            Section {
+                Toggle(tr("Goods in needs people"), isOn: $store.data.settings.goodsIn.isOn)
+                if store.data.settings.goodsIn.isOn {
+                    Stepper(value: $store.data.settings.goodsIn.people, in: 1...20) {
+                        LabeledContent(tr("People"), value: "\(store.data.settings.goodsIn.people)")
+                    }
+                    SpanRows(span: $store.data.settings.goodsIn.span)
+                }
+            } footer: {
+                Text(tr("The day plan gives this many people goods in, and a made rota has them at work for it. For a single day without a delivery, untick it in Week."))
+            }
+            if store.data.settings.goodsIn.isOn {
+                Section(tr("Days without deliveries")) {
+                    ForEach(store.openDays, id: \.self) { day in
+                        CheckRow(title: Week.names[day], isOn: store.data.settings.goodsIn.offDays.contains(day)) {
+                            store.data.settings.goodsIn.offDays.formSymmetricDifference([day])
+                        }
+                    }
+                }
+            }
+        }
     }
 }
 

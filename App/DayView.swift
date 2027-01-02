@@ -146,6 +146,7 @@ private struct NowCard: View {
 }
 
 private struct Timeline: View {
+    @EnvironmentObject private var store: Store
     let plan: DayPlan
     let now: Int?
     @State private var selected: UUID?
@@ -159,11 +160,17 @@ private struct Timeline: View {
     var body: some View {
         let range = range
         let troubles = plan.problems.flatMap(\.spans)
+        // Floor by floor, in the order they are set up.
+        let floors = store.data.settings.activeFloors.map(\.id)
+        let place: (PersonDay) -> Int = { person in floors.firstIndex { $0 == person.floor?.id } ?? floors.count }
+        let people = plan.people.enumerated().sorted {
+            (place($0.element), $0.offset) < (place($1.element), $1.offset)
+        }.map(\.element)
         VStack(alignment: .leading, spacing: 8) {
             legend
             HourScale(range: range)
             if !troubles.isEmpty { TroubleBar(spans: troubles, range: range).frame(height: 8) }
-            ForEach(plan.people) { person in
+            ForEach(people) { person in
                 VStack(alignment: .leading, spacing: 4) {
                     row(person, range)
                     if selected == person.id { PersonDetails(person: person, plan: plan) }
@@ -186,6 +193,10 @@ private struct Timeline: View {
                     .rotationEffect(.degrees(selected == person.id ? 180 : 0))
             }
             PersonBar(person: person, range: range, now: now).frame(height: 34)
+            if let floor = person.floor, !store.data.settings.activeFloors.isEmpty {
+                Label(([floor.name] + person.moveTexts).joined(separator: ", "), systemImage: "stairs")
+                    .font(.footnote.weight(.semibold))
+            }
             if let area = person.area { Label(area.name, systemImage: "mappin.and.ellipse").font(.footnote.weight(.semibold)) }
             if let tidy = person.tidyTexts.first { Label(tidy, systemImage: "sparkles").font(.footnote) }
             // Blocks are often too narrow for a name, and some tasks have no block at all.
@@ -232,7 +243,16 @@ private struct PersonDetails: View {
 
     var body: some View {
         VStack(alignment: .leading, spacing: 0) {
-            if !settings.areas.isEmpty {
+            if !settings.activeFloors.isEmpty, person.officeDay != true {
+                Menu { floorChoices } label: {
+                    line(tr("Floor"), person.floor?.name ?? tr("None"), isLocked: person.floorByHand == true, isMenu: true)
+                }
+                .buttonStyle(.plain)
+                ForEach(person.moves, id: \.self) { move in
+                    line(move.span.text, tr("On {}", move.floor.name), isLocked: move.byHand == true, isMenu: false)
+                }
+            }
+            if !settings.areas.isEmpty, person.officeDay != true {
                 Menu { areaChoices } label: {
                     line(tr("Area"), person.area?.name ?? tr("None"), isLocked: person.areaByHand == true, isMenu: true)
                 }
@@ -244,7 +264,7 @@ private struct PersonDetails: View {
                 .buttonStyle(.plain)
             }
             ForEach(person.blocks, id: \.self) { block in
-                if block.activity == .flexible {
+                if block.activity == .flexible, settings.activeFloors.isEmpty {
                     line(block.span.text, block.title, isLocked: false, isMenu: false)
                 } else {
                     Menu { actions(block) } label: {
@@ -263,6 +283,14 @@ private struct PersonDetails: View {
         .font(.subheadline)
         .padding(.horizontal, 12)
         .background(Color(.secondarySystemBackground), in: RoundedRectangle(cornerRadius: 12))
+    }
+
+    @ViewBuilder private var floorChoices: some View {
+        ForEach(settings.activeFloors) { floor in
+            Toggle(floor.name, isOn: Binding { person.floor?.id == floor.id } set: { _ in
+                store.editDay { $0.setFloor(floor, of: person.personID, areas: settings.areas) }
+            })
+        }
     }
 
     @ViewBuilder private var areaChoices: some View {
@@ -309,6 +337,15 @@ private struct PersonDetails: View {
                 ForEach(person.otherBreakStarts(), id: \.self) { start in
                     Button(clock(start)) {
                         store.editDay { $0.moveBreak(of: person.personID, to: start, settings: settings) }
+                    }
+                }
+            }
+        }
+        if !settings.activeFloors.isEmpty, block.activity != .breakTime, block.activity != .backOffice {
+            Menu(tr("Work on another floor"), systemImage: "stairs") {
+                ForEach(settings.activeFloors) { floor in
+                    Button(tr("Move to {}", floor.name)) {
+                        store.editDay { $0.move(person.personID, to: floor, during: block.span) }
                     }
                 }
             }
