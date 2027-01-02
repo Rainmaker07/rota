@@ -277,12 +277,14 @@ struct RotaMaker {
 
         private var hasKeyHolders: Bool { people.contains { $0.workDetails.hasKeys } }
 
-        private struct Count { var people = 0, openers = 0, closers = 0, openKeys = 0, closeKeys = 0, goods = 0 }
+        private struct Count { var people = 0, openers = 0, closers = 0, openKeys = 0, closeKeys = 0, goods = 0, leads = 0 }
 
         private func count(_ d: Int) -> Count {
             var result = Count()
             for p in people.indices {
                 let choice = choices[p][cells[p][d].choice]
+                // A day in the back office still counts as being there to lead.
+                if choice.shift != nil, people[p].role?.leadsShop == true { result.leads += 1 }
                 // Someone in the back office all day is not one of the people needed.
                 guard choice.shift != nil, !choice.isOffice else { continue }
                 if choice.coversGoods { result.goods += 1 }
@@ -294,12 +296,16 @@ struct RotaMaker {
             return result
         }
 
+        private var hasLeads: Bool { people.contains { $0.role?.leadsShop == true } }
+
         private func dayCost(_ d: Int) -> Double {
             guard !days[d].isHoliday else { return 0 }
             let need = days[d].need, have = count(d)
             var cost = 1000 * max(0, need.people - have.people) + 6 * max(0, have.people - need.people)
             cost += 800 * max(0, need.openers - have.openers) + 800 * max(0, need.closers - have.closers)
             if days[d].needsGoods { cost += 900 * max(0, settings.goodsIn.people - have.goods) }
+            // Wanted where possible, so it gives way to having enough people.
+            if hasLeads, have.leads == 0 { cost += 500 }
             if hasKeyHolders { cost += (have.openKeys == 0 ? 900 : 0) + (have.closeKeys == 0 ? 900 : 0) }
             return Double(cost)
         }
@@ -460,6 +466,7 @@ struct RotaMaker {
                 }
                 if hasKeyHolders, have.openKeys == 0 { missing.append(tr("no key to open")) }
                 if hasKeyHolders, have.closeKeys == 0 { missing.append(tr("no key to close")) }
+                if hasLeads, have.leads == 0 { missing.append(tr("no manager or deputy")) }
                 if !missing.isEmpty { result.append("\(date(day)): \(missing.joined(separator: ", "))") }
             }
             for p in people.indices {

@@ -15,6 +15,9 @@ struct Floor: Codable, Identifiable, Hashable {
 enum Role: String, Codable, CaseIterable, Hashable {
     case manager, deputy, floorManager
 
+    /// One of these should be there every day.
+    var leadsShop: Bool { self != .floorManager }
+
     var title: String {
         switch self {
         case .manager: return tr("Manager")

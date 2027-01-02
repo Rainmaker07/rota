@@ -484,4 +484,5 @@ let german: [String: String] = [
         "Backoffice-Tag",
     "Cover from other floors":
         "Aushilfe von anderen Etagen",
+    "no manager or deputy": "keine Leitung oder Stellvertretung",
 ]

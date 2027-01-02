@@ -126,4 +126,28 @@ final class FloorTests: XCTestCase {
             XCTAssertEqual(offices, [1, 0, 0, 0, 0, 0])
         }
     }
+
+    func testAManagerOrDeputyIsThereWhenPossible() {
+        var calendar = Calendar(identifier: .gregorian)
+        calendar.timeZone = TimeZone(identifier: "UTC")!
+        var settings = Settings()
+        for day in 0..<5 { settings.staffing[day] = Staffing(people: 3, openers: 1, closers: 1) }
+        people[0].role = .manager
+        people[1].role = .deputy
+        let maker = RotaMaker(people: people, settings: settings, rotas: [:], calendar: calendar)
+        let result = maker.make("2027-02", today: "2027-01-01")
+        for week in result.weeks.values {
+            for day in 0..<5 {
+                XCTAssertTrue(week.shift(people[0].id, day) != nil || week.shift(people[1].id, day) != nil, "day \(day)")
+            }
+        }
+        // With both away it is only said, and the day is still staffed.
+        for i in 0..<2 {
+            people[i].work = WorkDetails()
+            people[i].work!.timeOff = [TimeOff(from: "2027-02-01", to: "2027-02-01", kind: .cannot)]
+        }
+        let away = RotaMaker(people: people, settings: settings, rotas: [:], calendar: calendar)
+            .make("2027-02", today: "2027-01-01")
+        XCTAssertTrue(away.problems.contains("Monday 01.02.: no manager or deputy"), "\(away.problems)")
+    }
 }
