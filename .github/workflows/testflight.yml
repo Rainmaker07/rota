@@ -12,7 +12,8 @@ concurrency:
 
 jobs:
   build:
-    runs-on: macos-26
+    # Intel, because GitHub often has no Apple chip Mac free.
+    runs-on: macos-26-intel
     timeout-minutes: 45
     env:
       ASC_KEY_ID: ${{ secrets.ASC_KEY_ID }}
