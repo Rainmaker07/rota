@@ -38,7 +38,8 @@ struct Planner {
     /// The back office slots each person should get. Nil when all their free time is back office.
     let officeTargets: [Double?]
 
-    private init(settings: Settings, people: [Person], rota: WeekRota, previous: WeekPlan?, first: Int) {
+    private init(settings: Settings, people: [Person], rota: WeekRota, previous: WeekPlan?, first: Int,
+                 withoutOffice: Set<UUID>) {
         self.settings = settings
         self.people = people
         self.rota = rota
@@ -46,15 +47,17 @@ struct Planner {
         self.first = first
         officeFrom = min(slotsPerDay, (settings.backOfficeFrom + slotMinutes - 1) / slotMinutes)
         officeTargets = people.map { person in
-            settings.backOfficeTarget(person.id, in: rota).map { Double($0) / Double(slotMinutes) }
+            settings.backOfficeTarget(person.id, in: rota)
+                .map { withoutOffice.contains(person.id) ? 0 : Double($0) / Double(slotMinutes) }
         }
     }
 
     /// Works out several plans side by side and keeps the best, so that no plan depends on luck.
     static func plan(settings: Settings, people: [Person], rota: WeekRota, history: [DayPlan] = [],
                      previous: WeekPlan? = nil, from first: Int = 0, seed: UInt64 = .random(in: 1...UInt64.max),
-                     rounds: Int = 220_000, attempts: Int = 4) -> WeekPlan {
-        let planner = Planner(settings: settings, people: people, rota: rota, previous: previous, first: first)
+                     rounds: Int = 220_000, attempts: Int = 4, withoutOffice: Set<UUID> = []) -> WeekPlan {
+        let planner = Planner(settings: settings, people: people, rota: rota, previous: previous, first: first,
+                              withoutOffice: withoutOffice)
         let kept = previous?.days.filter { $0.day < first } ?? []
         let past = planner.sum(history), start = planner.sum(kept)
         let lock = NSLock()
@@ -67,7 +70,8 @@ struct Planner {
             lock.unlock()
         }
         let best = results.min { ($0.cost, $0.attempt) < ($1.cost, $1.attempt) }
-        return WeekPlan(days: kept + (best?.days ?? []), rota: rota, settings: settings)
+        return WeekPlan(days: kept + (best?.days ?? []), rota: rota, settings: settings,
+                        withoutOffice: withoutOffice.isEmpty ? nil : withoutOffice)
     }
 
     // MARK: Working state

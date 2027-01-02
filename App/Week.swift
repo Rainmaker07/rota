@@ -61,13 +61,11 @@ enum Week {
         format(date, Language.current == .german ? "EEE d. MMM" : "EEE d MMM")
     }
 
-    /// "4–8 January" or "4.–8. Januar", with both months where the week crosses into a new one.
-    static func title(_ monday: Date, days: [Int]) -> String {
-        let first = date(days.first ?? 0, monday), last = date(days.last ?? 6, monday)
-        let dot = Language.current == .german ? "." : ""
-        if calendar.component(.month, from: first) == calendar.component(.month, from: last) {
-            return first == last ? format(first, "d\(dot) MMMM") : "\(format(first, "d"))\(dot)–\(format(last, "d\(dot) MMMM"))"
-        }
-        return "\(format(first, "d\(dot) MMM")) – \(format(last, "d\(dot) MMM"))"
+    /// "Week 1" or "KW 1": the week of the year as calendars here count it, from Monday, with week 1
+    /// the first to have four days in the new year.
+    static func title(_ monday: Date) -> String {
+        var iso = Calendar(identifier: .iso8601)
+        iso.timeZone = calendar.timeZone
+        return tr("Week {}", "\(iso.component(.weekOfYear, from: monday))")
     }
 }

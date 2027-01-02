@@ -387,12 +387,22 @@ final class Store: ObservableObject {
         var changed = data
         changed.people.removeAll { $0.id == person.id }
         changed.settings.backOfficeWeekByPerson[person.id] = nil
+        changed.settings.backOfficeWeeksByPerson[person.id] = nil
         for index in changed.settings.tasks.indices { changed.settings.tasks[index].excluded.remove(person.id) }
         clearComingDays(&changed) { id, _ in id == person.id }
         data = changed
     }
 
     // MARK: The plan
+
+    /// Whose turn for back office it isn't in the week on screen.
+    private var withoutOffice: Set<UUID> {
+        let weeks = mondays(ofMonthWith: monday, calendar: Week.calendar)
+        guard let index = weeks.firstIndex(of: monday) else { return [] }
+        let plans = { (mondays: ArraySlice<Date>) in mondays.compactMap { self.data.plans[Week.key($0)] } }
+        return data.settings.withoutOffice(data.people, index: index, count: weeks.count,
+                                           earlier: plans(weeks[..<index]), later: plans(weeks[(index + 1)...]))
+    }
 
     /// The only place a plan is made, and only the Run button and its menu call it.
     /// Days before `first` stay as they are.
@@ -401,9 +411,11 @@ final class Store: ObservableObject {
         isPlanning = true
         defer { isPlanning = false }
         let key = weekKey, settings = data.settings, people = data.people, rota = rota, history = history, previous = data.plans[weekKey]
+        // Replanning part of a week keeps the turns it was planned with.
+        let skipped = previous != nil && first > 0 ? previous?.withoutOffice ?? [] : withoutOffice
         let new = await Task.detached(priority: .userInitiated) {
             Planner.plan(settings: settings, people: people, rota: rota, history: history,
-                         previous: previous, from: previous == nil ? 0 : first)
+                         previous: previous, from: previous == nil ? 0 : first, withoutOffice: skipped)
         }.value
         data.plans[key] = new
         // Only show the plan if nobody went elsewhere in the meantime.

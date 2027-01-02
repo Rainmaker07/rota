@@ -160,6 +160,14 @@ struct WeekPlan: Codable, Hashable {
     /// What the plan was made from, so the app can tell when it is out of date.
     var rota: WeekRota
     var settings: Settings
+    /// People whose turn for back office it wasn't this week.
+    var withoutOffice: Set<UUID>?
+
+    /// What someone should get this week, in minutes. Nil when all their free time is back office.
+    func backOfficeTarget(_ person: UUID) -> Int? {
+        let target = settings.backOfficeTarget(person, in: rota)
+        return withoutOffice?.contains(person) == true && target != nil ? 0 : target
+    }
 
     /// Whether planning again from day `first` could give something else.
     func isOutOfDate(rota now: WeekRota, settings new: Settings, from first: Int) -> Bool {

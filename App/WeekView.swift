@@ -54,7 +54,7 @@ struct WeekView: View {
                 if !store.data.people.isEmpty { BrushBar() }
             }
             .safeAreaInset(edge: .bottom) { RunBar() }
-            .navigationTitle(Week.title(store.monday, days: store.openDays))
+            .navigationTitle(Week.title(store.monday))
             .navigationBarTitleDisplayMode(.inline)
             .toolbar { tools }
             .alert(tr("Add a person"), isPresented: $addsPerson) {
@@ -86,8 +86,9 @@ struct WeekView: View {
             if !store.isThisWeek {
                 Button(tr("This week"), systemImage: "calendar.badge.clock") { store.showToday() }
             }
-            UndoButton()
             Menu {
+                UndoButton()
+                Divider()
                 Button(tr("Import rota"), systemImage: "doc.viewfinder") { imports = true }
                 Button(tr("Copy last week"), systemImage: "doc.on.doc") { asksToCopy = true }
                     .disabled(!store.canCopyLastWeek)

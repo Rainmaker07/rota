@@ -141,6 +141,9 @@ struct Settings: Codable, Hashable {
     var backOfficeWeek: Int?
     /// People whose weekly back office time differs from everyone else's.
     var backOfficeWeekByPerson: [UUID: Int] = [:]
+    /// In how many weeks of a month that amount is due. Nil means every week. See `withoutOffice`.
+    var backOfficeWeeks: Int?
+    var backOfficeWeeksByPerson: [UUID: Int] = [:]
     /// How many days count as a full week. People who work fewer get less of `backOfficeWeek`.
     var fullWeekDays = 5
     /// Back office time never begins before this, in minutes from midnight.
@@ -220,6 +223,8 @@ extension Settings {
         breakFromShiftMinutes = try values.decode(Int.self, forKey: .breakFromShiftMinutes)
         backOfficeWeek = try values.decodeIfPresent(Int.self, forKey: .backOfficeWeek)
         backOfficeWeekByPerson = try values.read(.backOfficeWeekByPerson, or: [:])
+        backOfficeWeeks = try values.decodeIfPresent(Int.self, forKey: .backOfficeWeeks)
+        backOfficeWeeksByPerson = try values.read(.backOfficeWeeksByPerson, or: [:])
         backOfficeFrom = try values.read(.backOfficeFrom, or: 11 * 60)
         fullWeekDays = try values.read(.fullWeekDays, or: 5)
         checksWorkingTime = try values.read(.checksWorkingTime, or: true)

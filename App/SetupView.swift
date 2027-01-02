@@ -278,6 +278,10 @@ private struct OfficePage: View {
                     OfficeAmounts()
                 }
                 if settings.backOfficeWeek != nil {
+                    Picker(tr("How often"), selection: $store.data.settings.backOfficeWeeks) {
+                        Text(tr("Every week")).tag(Int?.none)
+                        MonthTimes()
+                    }
                     Stepper(tr("A full week is {} days", "\(settings.fullWeekDays)"),
                             value: $store.data.settings.fullWeekDays, in: 1...7)
                 }

@@ -259,4 +259,17 @@ let german: [String: String] = [
         "Keine Tage gefunden. Das Bild braucht Überschriften wie „Mo. 4“.",
     "No shifts marked “{}” were found.":
         "Keine Schichten mit „{}“ gefunden.",
+    "How often":
+        "Wie oft",
+    "Every week":
+        "Jede Woche",
+    "Once a month":
+        "Einmal im Monat",
+    "{} times a month":
+        "{}-mal im Monat",
+    "Not their turn for back office this week: {}":
+        "Diese Woche nicht mit Backoffice dran: {}",
+    "With a number of times a month, the app picks the weeks and gives different people different ones.":
+        "Bei „mal im Monat“ wählt die App die Wochen und verteilt die Personen auf verschiedene.",
+    "Week {}": "KW {}",
 ]

@@ -42,13 +42,17 @@ struct DayView: View {
                 .padding(.horizontal, 20)
                 .padding(.bottom, 20)
             }
-            .navigationTitle(Week.longDay(Week.date(store.day, store.monday)))
+            .navigationTitle(Week.shortDay(Week.date(store.day, store.monday)))
             .navigationBarTitleDisplayMode(.inline)
             .toolbar {
                 ToolbarItemGroup(placement: .topBarTrailing) {
-                    UndoButton()
-                    if dayPlan?.hasLocks == true {
-                        Button(tr("Unlock this day"), systemImage: "lock.open") { store.editDay { $0.removeLocks() } }
+                    Menu {
+                        UndoButton()
+                        if dayPlan?.hasLocks == true {
+                            Button(tr("Unlock this day"), systemImage: "lock.open") { store.editDay { $0.removeLocks() } }
+                        }
+                    } label: {
+                        Label(tr("More"), systemImage: "ellipsis.circle")
                     }
                     Button(tr("Export"), systemImage: "square.and.arrow.up") { exports = true }
                         .disabled(store.plan?.days.isEmpty ?? true)

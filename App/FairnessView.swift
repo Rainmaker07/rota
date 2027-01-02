@@ -26,7 +26,7 @@ struct FairnessView: View {
                     } else {
                         Text(summary(people.compactMap { totals[$0.id] })).foregroundStyle(.secondary)
                         overview(people, totals)
-                        ForEach(officeGaps(people), id: \.self) { Text($0).font(.footnote).foregroundStyle(.secondary) }
+                        ForEach(officeGaps(people) + turns(people), id: \.self) { Text($0).font(.footnote).foregroundStyle(.secondary) }
                         Text(tr("Who does which task")).font(.title3.weight(.semibold)).padding(.top, 8)
                         taskTable(people, totals)
                     }
@@ -44,11 +44,17 @@ struct FairnessView: View {
         guard let plan = store.plan else { return [] }
         let week = Totals.by(person: plan.days)
         return people.compactMap { person in
-            guard let target = plan.settings.backOfficeTarget(person.id, in: plan.rota), let total = week[person.id],
+            guard let target = plan.backOfficeTarget(person.id), let total = week[person.id],
                   total.backOfficeMinutes != target else { return nil }
             return tr("{} has {} of back office this week instead of {}.", person.name,
                       hoursText(total.backOfficeMinutes), hoursText(target))
         }
+    }
+
+    /// Who has no back office this week because it isn't their turn.
+    private func turns(_ people: [Person]) -> [String] {
+        let names = people.filter { store.plan?.withoutOffice?.contains($0.id) == true }.map(\.name)
+        return names.isEmpty ? [] : [tr("Not their turn for back office this week: {}", names.joined(separator: ", "))]
     }
 
     private func summary(_ totals: [Totals]) -> String {
