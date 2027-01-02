@@ -130,7 +130,7 @@ struct PersonEditor: View {
                 Section {
                     Picker(tr("Role"), selection: $store.data.people[index].role) {
                         Text(tr("No role")).tag(Role?.none)
-                        ForEach(Role.allCases.filter { $0 != .floorManager || store.data.settings.floorsOn
+                        ForEach(Role.allCases.filter { !$0.leadsFloor || store.data.settings.floorsOn
                             || store.data.people[index].role == $0 }, id: \.self) { Text($0.title).tag(Role?.some($0)) }
                     }
                     if store.data.settings.floorsOn, store.data.people[index].role?.hasUsualFloor != false {

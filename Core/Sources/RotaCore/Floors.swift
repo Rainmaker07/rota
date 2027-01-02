@@ -13,12 +13,15 @@ struct Floor: Codable, Identifiable, Hashable {
 }
 
 enum Role: String, Codable, CaseIterable, Hashable {
-    case manager, deputy, floorManager, bookseller, helper
+    /// In the order the team is listed in.
+    case manager, deputy, floorManager, deputyFloorManager, bookseller, helper
 
     /// One of these should be there every day.
     var leadsShop: Bool { self == .manager || self == .deputy }
     /// Who can work a whole day in the back office.
-    var canHaveOfficeDays: Bool { leadsShop || self == .floorManager }
+    var canHaveOfficeDays: Bool { leadsShop || leadsFloor }
+    /// They look after one floor, so the app leaves them on it where it can.
+    var leadsFloor: Bool { self == .floorManager || self == .deputyFloorManager }
     /// Helpers go wherever they are needed that day.
     var hasUsualFloor: Bool { self != .helper }
 
@@ -27,6 +30,7 @@ enum Role: String, Codable, CaseIterable, Hashable {
         case .manager: return tr("Manager")
         case .deputy: return tr("Deputy manager")
         case .floorManager: return tr("Floor manager")
+        case .deputyFloorManager: return tr("Deputy floor manager")
         case .bookseller: return tr("Bookseller")
         case .helper: return tr("Helper")
         }
@@ -50,6 +54,25 @@ extension DailyTask {
     func allows(role: Role?, floor now: UUID?) -> Bool {
         (roles.isEmpty || role.map(roles.contains) == true) && (floor == nil || now == nil || floor == now)
     }
+}
+
+/// The team as it is listed: floor by floor while floors are on, then by role, then those with
+/// the most hours first.
+func teamGroups(_ people: [Person], settings: Settings) -> [(floor: Floor?, people: [Person])] {
+    func key(_ person: Person) -> (Int, Int, String) {
+        let work = person.workDetails
+        // A temp's hours are for a month, the others' for a week.
+        let weekly = work.contract == .temp ? work.minutes * 12 / 52 : work.minutes
+        return (person.role.flatMap(Role.allCases.firstIndex) ?? Role.allCases.count, -weekly, person.name.lowercased())
+    }
+    let sorted = people.sorted { key($0) < key($1) }
+    let floors = settings.activeFloors
+    guard !floors.isEmpty else { return [(nil, sorted)] }
+    let onFloors: [(floor: Floor?, people: [Person])] = floors.map { floor in
+        (floor, sorted.filter { $0.usualFloor == floor.id })
+    }
+    let others = sorted.filter { person in !floors.contains { $0.id == person.usualFloor } }
+    return (onFloors + [(nil, others)]).filter { !$0.people.isEmpty }
 }
 
 extension Person {
@@ -99,7 +122,7 @@ func homeFloors(_ day: Int, settings: Settings, people: [Person], rota: WeekRota
     // A floor with fewer than it needs takes someone from one with more, people with no usual floor first.
     while let low = floors.first(where: { count($0) < $0.people }) {
         let spare = working.map(\.person).filter { person in
-            guard !byHand.contains(person.id), person.role != .floorManager,
+            guard !byHand.contains(person.id), person.role?.leadsFloor != true,
                   let floor = result[person.id], floor.id != low.id else { return false }
             return count(floor) > floor.people
         }
@@ -164,7 +187,7 @@ extension DayPlan {
                     // Someone already there, then someone who isn't a floor manager, then whoever can stay longest.
                     let choices = people.indices.compactMap { p in stay(p).map { (p: p, from: $0.from, slots: $0.slots) } }
                     func rank(_ p: Int, _ slots: Int) -> (Int, Int, Int) {
-                        (slot > 0 && lent[p][slot - 1] == floor.id ? 0 : 1, people[p].role == .floorManager ? 1 : 0, -slots)
+                        (slot > 0 && lent[p][slot - 1] == floor.id ? 0 : 1, people[p].role?.leadsFloor == true ? 1 : 0, -slots)
                     }
                     guard let best = choices.min(by: { rank($0.p, $0.slots) < rank($1.p, $1.slots) }) else { break }
                     for t in slot..<(slot + best.slots) {

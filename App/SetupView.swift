@@ -90,16 +90,21 @@ private struct TeamPage: View {
 
     var body: some View {
         Form {
-            Section {
-                ForEach(store.data.people) { person in
-                    NavigationLink { PersonEditor(person: person) } label: {
-                        LabeledContent(person.name, value: ownAmount(person))
+            let groups = teamGroups(store.data.people, settings: store.data.settings)
+            ForEach(groups, id: \.floor?.id) { group in
+                Section {
+                    ForEach(group.people) { person in
+                        // By id, so that a page stays open when a new role or floor moves its row.
+                        NavigationLink(value: person.id) { LabeledContent(person.name, value: ownAmount(person)) }
+                            .swipeActions {
+                                Button(tr("Remove")) { removing = person }.tint(.red)
+                            }
                     }
-                    .swipeActions {
-                        Button(tr("Remove")) { removing = person }.tint(.red)
-                    }
+                } header: {
+                    if !store.data.settings.activeFloors.isEmpty { Text(group.floor?.name ?? tr("No usual floor")) }
                 }
-                .onMove { store.data.people.move(fromOffsets: $0, toOffset: $1) }
+            }
+            Section {
                 HStack {
                     TextField(tr("New person"), text: $newName).onSubmit(add)
                     Button(tr("Add"), action: add)
@@ -108,6 +113,9 @@ private struct TeamPage: View {
             } footer: {
                 Text(tr("Tap a person for their usual week, their tasks and their back office time."))
             }
+        }
+        .navigationDestination(for: UUID.self) { id in
+            if let person = store.data.people.first(where: { $0.id == id }) { PersonEditor(person: person) }
         }
         .confirmationDialog(tr("Remove from the team?"), isPresented: $removing.isSet(), titleVisibility: .visible,
                             presenting: removing) { person in

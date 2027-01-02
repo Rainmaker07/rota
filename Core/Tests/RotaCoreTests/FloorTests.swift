@@ -161,4 +161,22 @@ final class FloorTests: XCTestCase {
         XCTAssertFalse(Role.bookseller.canHaveOfficeDays || Role.helper.canHaveOfficeDays)
         XCTAssertTrue(Role.floorManager.canHaveOfficeDays)
     }
+
+    func testTheTeamIsListedByFloorRoleAndHours() {
+        let roles: [Role?] = [.helper, .bookseller, .deputy, .manager, .bookseller, .deputyFloorManager]
+        for (i, role) in roles.enumerated() { people[i].role = role }
+        people[4].work = WorkDetails()
+        people[4].work!.minutes = 30 * 60
+        var settings = Settings()
+        // Finn, Ben and Elif: the booksellers by hours.
+        XCTAssertEqual(teamGroups(people, settings: settings).flatMap(\.people).map(\.name),
+                       ["Dev", "Carla", "Finn", "Ben", "Elif", "Amira"])
+        (settings.floorsOn, settings.floors) = (true, floors)
+        for i in [0, 1, 3] { people[i].floor = floors[1].id }
+        people[2].floor = floors[0].id
+        let groups = teamGroups(people, settings: settings)
+        XCTAssertEqual(groups.map { $0.floor?.name }, ["Ground", "First", nil])
+        // A helper's floor is not used.
+        XCTAssertEqual(groups.map { $0.people.map(\.name) }, [["Carla"], ["Dev", "Ben"], ["Finn", "Elif", "Amira"]])
+    }
 }

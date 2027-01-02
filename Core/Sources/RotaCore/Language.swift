@@ -425,7 +425,7 @@ let german: [String: String] = [
     "Manager":
         "Filialleitung",
     "Deputy manager":
-        "Stellvertretung",
+        "Stellvertretende Filialleitung",
     "Floor manager":
         "Etagenleitung",
     "Goods in":
@@ -498,4 +498,6 @@ let german: [String: String] = [
         "Noch nichts.",
     "This month":
         "Dieser Monat",
+    "Deputy floor manager": "Stellvertretende Etagenleitung",
+    "No usual floor": "Ohne feste Etage",
 ]
